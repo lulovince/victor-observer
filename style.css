@@ -108,3 +108,42 @@ footer{background:var(--night);color:#cfd8e3;padding:36px 0;font-size:14px}
 footer p{margin:.4em 0}
 footer a{color:#ffd9bd}
 .small{font-size:14px;color:var(--soft)}
+
+/* 帳號 */
+nav.top .acct{display:flex;gap:10px;align-items:center;font-size:14px}
+nav.top .acct a{color:var(--soft);text-decoration:none}
+nav.top .acct a:hover{color:var(--ink)}
+nav.top .acct .who{color:var(--ink);max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav.top .acct .gm-link{background:var(--night);color:#fff!important;border-radius:99px;padding:1px 10px}
+
+/* 首頁 最新消息 */
+.news{background:#fffaf3}
+.news-list{display:grid;gap:14px}
+.news-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.news-item.pinned{border:2px solid var(--dawn);box-shadow:0 6px 18px rgba(217,142,95,.15)}
+.news-item h3{margin:.3em 0}
+.news-item p{margin:.3em 0 .8em}
+.news-tags{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+.news-tags span{border-radius:99px;padding:0 10px;background:#f1ebe1;color:var(--soft)}
+.news-tags .pin{background:var(--dawn);color:#fff}
+.ntype{font-size:12px;border-radius:99px;padding:0 8px;background:#e7eef0;color:var(--calm-d)}
+
+/* GM 面板 */
+.gm-tabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 18px}
+.gm-tabs button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 14px;font:inherit;font-size:15px;cursor:pointer}
+.gm-tabs button.on{background:var(--night);color:#fff;border-color:var(--night)}
+.gm-tabs a{margin-left:auto;font-size:14px}
+.gm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.gm-checks{display:flex;gap:18px;flex-wrap:wrap}
+label.chk{display:flex;flex-direction:row;align-items:center;gap:6px;color:var(--ink)}
+label.chk input{width:auto}
+.gm-list{margin-top:18px;display:grid;gap:10px}
+.gm-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.gm-row.off{opacity:.55}
+.gm-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.gm-actions button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-size:14px;cursor:pointer}
+.gm-actions button.danger{color:#b3261e;border-color:#f0b8ab}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--night);color:#fff;padding:10px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.toast.err{background:#b3261e}
+

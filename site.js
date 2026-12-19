@@ -64,3 +64,53 @@ if (feedBox) {
     feedBox.querySelectorAll('.loading').forEach(el=>el.innerHTML='暫時抓不到最新資料，請直接點下方的官方連結。');
   });
 }
+
+// ---------- 帳號 ----------
+const acct = document.getElementById('acct');
+let ME = null;
+async function loadMe(){
+  try { ME = await (await fetch('/api/me',{credentials:'same-origin'})).json(); } catch(e){ ME = {user:null}; }
+  if (acct) {
+    if (ME.user) {
+      acct.innerHTML = (ME.gm ? '<a href="/gm" class="gm-link">GM 面板</a>' : '') +
+        `<span class="who">${esc(ME.user.name||ME.user.email)}</span><a href="#" id="logout">登出</a>`;
+      document.getElementById('logout').onclick = async e=>{e.preventDefault();await fetch('/api/logout',{method:'POST'});location.reload();};
+    } else acct.innerHTML = '<a href="/login">登入</a>';
+  }
+  document.dispatchEvent(new CustomEvent('me',{detail:ME}));
+}
+loadMe();
+
+// Google 登入按鈕（/login 與 /gm 使用）
+async function mountGoogle(el, after){
+  const cfg = await (await fetch('/api/config')).json();
+  await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+  google.accounts.id.initialize({client_id:cfg.clientId, callback: async r=>{
+    const res = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:r.credential})});
+    const j = await res.json();
+    if (!res.ok) { el.insertAdjacentHTML('afterend','<p class="warn">'+esc(j.error||'登入失敗')+'</p>'); return; }
+    after(j);
+  }});
+  google.accounts.id.renderButton(el,{theme:'outline',size:'large',text:'signin_with',shape:'pill',locale:'zh-TW'});
+}
+const gbtn = document.getElementById('gbtn');
+if (gbtn) {
+  document.addEventListener('me', e=>{
+    if (e.detail.user) { document.getElementById('login-box').innerHTML = `<p>你已登入：<b>${esc(e.detail.user.email)}</b></p>` + (e.detail.gm?'<p><a class="btn" href="/gm">前往 GM 面板</a></p>':'<p><a class="btn" href="/">回首頁</a></p>'); }
+    else mountGoogle(gbtn, j=>{ location.href = j.gm ? '/gm' : '/'; });
+  }, {once:true});
+}
+
+// ---------- 首頁：最新消息與活動 ----------
+const newsBox = document.getElementById('news');
+if (newsBox) {
+  fetch('/api/news').then(r=>r.ok?r.json():[]).then(list=>{
+    if (!Array.isArray(list) || !list.length) return;
+    const fmt = v => { const d = new Date(v+':00+08:00'); return isNaN(d) ? '' : d.toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}); };
+    newsBox.querySelector('.news-list').innerHTML = list.map(n=>`<article class="news-item${n.pinned?' pinned':''}">
+      <div class="news-tags">${n.pinned?'<span class="pin">📌 置頂</span>':''}<span class="ntype">${esc(n.type)}</span>${n.eventAt?`<span class="when">🗓 ${esc(fmt(n.eventAt))}</span>`:''}</div>
+      <h3>${esc(n.title)}</h3>${n.body?`<p>${esc(n.body).replace(/\n/g,'<br>')}</p>`:''}
+      ${n.link?`<a class="btn" href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.linkText||'查看詳情')}</a>`:''}</article>`).join('');
+    newsBox.hidden = false;
+  }).catch(()=>{});
+}

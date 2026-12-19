@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '1'
+VER = '2'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -27,7 +27,7 @@ HOTLINES = '''<div class="hotlines">
 </div>
 <p class="small">不在台灣？請撥打你所在地的緊急電話。</p>'''
 
-def page(path, title, desc, body, active=''):
+def page(path, title, desc, body, active='', extra_js='', noindex=False):
     menu = ''.join(f'<a href="{u}"{" class=on" if u == active else ""}>{t}</a>' for u, t in MENU)
     full_title = f'{title}｜Victor 只要活著就有希望' if title else 'Victor｜只要活著，就還有希望'
     doc = f'''<!DOCTYPE html>
@@ -41,7 +41,7 @@ def page(path, title, desc, body, active=''):
 <meta property="og:description" content="{E(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{SITE}{path}">
-<meta name="theme-color" content="#22324a">
+<meta name="theme-color" content="#22324a">{'<meta name="robots" content="noindex">' if noindex else ''}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌅</text></svg>">
 <link rel="stylesheet" href="/style.css?v={VER}">
 </head>
@@ -50,6 +50,7 @@ def page(path, title, desc, body, active=''):
 <nav class="top"><div class="wrap">
   <a class="logo" href="/">Victor<small>只要活著，就還有希望</small></a>
   <div class="menu">{menu}</div>
+  <div class="acct" id="acct"></div>
 </div></nav>
 <main>
 {body}
@@ -59,8 +60,9 @@ def page(path, title, desc, body, active=''):
   <p>Threads：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a>　｜　Email：<a href="mailto:lulofriend@gmail.com">lulofriend@gmail.com</a></p>
   <p>24 小時求助：安心專線 <a href="tel:1925">1925</a>・生命線 <a href="tel:1995">1995</a>・緊急 <a href="tel:119">119</a></p>
   <p>所有分享源自學習隆波帕默尊者的教導；若有錯誤，是我個人解讀能力有限。這裡的陪伴不能取代醫療與心理專業。</p>
+  <p><a href="/privacy">隱私權政策</a></p>
 </div></footer>
-<script src="/site.js?v={VER}" defer></script>
+<script src="/site.js?v={VER}" defer></script>{extra_js}
 </body>
 </html>
 '''
@@ -110,6 +112,11 @@ def build():
     <a class="door calm" href="/learn"><h3>我想開始修行</h3><span>覺察、經行，走向解脫的路</span></a>
   </div>
 </div>
+<section id="news" class="news" hidden><div class="wrap">
+  <div class="tag">最新消息</div>
+  <h2>宣傳與活動</h2>
+  <div class="news-list"></div>
+</div></section>
 <section><div class="wrap">
   <div class="grid">
     <div class="card"><div class="tag">生命支持</div><h3>給自己一個機會</h3><p>如果你有想不開的念頭，先別急著做任何決定。留言給我，我會親自回覆你。</p><a href="/now">先停一下 →</a></div>
@@ -286,6 +293,67 @@ def build():
   <p style="margin-top:24px"><a class="btn" href="/now#contact">聯絡我</a>　<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">Threads @victor.observer</a></p>
 </div></section>
 ''', '/about')
+
+
+    page('/login', '登入', '登入 Victor 網站帳號', '''
+<section><div class="wrap narrow" style="text-align:center">
+  <h1>登入</h1>
+  <p class="small">使用 Google 帳號登入。<br>需要幫助或想留言，<b>不需要登入</b>，直接到 <a href="/now">此刻很難受</a> 就可以。</p>
+  <div id="login-box" style="display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:20px"><div id="gbtn"></div></div>
+  <p class="small" style="margin-top:24px">登入只會取得你的名字、Email 與大頭貼，用來辨識帳號。詳見<a href="/privacy">隱私權政策</a>。</p>
+</div></section>
+''', noindex=True)
+
+    page('/gm', 'GM 面板', 'GM 面板', '''
+<section id="gm"><div class="wrap">
+  <h1>GM 面板</h1>
+  <div id="gm-gate"><p class="loading">確認登入中…</p></div>
+  <div id="gm-app" hidden>
+    <div class="gm-tabs"><button class="on" data-pane="p-news">公告與活動（<span id="n-count">0</span>）</button><button data-pane="p-users">會員（<span id="u-count">-</span>）</button><a href="/" target="_blank" rel="noopener">看首頁 ↗</a></div>
+    <div class="gm-pane" id="p-news">
+      <form id="n-form" class="card">
+        <h3 id="n-form-title">新增公告／活動</h3>
+        <input type="hidden" name="id">
+        <div class="gm-grid">
+          <label>類型<select name="type"><option>活動</option><option>宣傳</option><option>公告</option></select></label>
+          <label>活動時間（選填，台灣時間）<input type="datetime-local" name="eventAt"></label>
+        </div>
+        <label>標題 <em>*</em><input name="title" required maxlength="80" placeholder="例如：12/28 線上修行分享會"></label>
+        <label>內容<textarea name="body" maxlength="1500" placeholder="活動說明、報名方式…"></textarea></label>
+        <div class="gm-grid">
+          <label>連結（選填）<input name="link" type="url" placeholder="https://…"></label>
+          <label>按鈕文字（選填）<input name="linkText" maxlength="30" placeholder="例如：立即報名"></label>
+          <label>開始顯示（選填）<input type="datetime-local" name="showFrom"></label>
+          <label>停止顯示（選填）<input type="datetime-local" name="showUntil"></label>
+        </div>
+        <div class="gm-checks"><label class="chk"><input type="checkbox" name="pinned"> 📌 置頂</label><label class="chk"><input type="checkbox" name="visible" checked> 顯示在首頁</label></div>
+        <div style="display:flex;gap:10px"><button class="btn" type="submit">儲存</button><a href="#" id="n-cancel" class="btn calm" hidden>取消編輯</a></div>
+      </form>
+      <div id="n-list" class="gm-list"></div>
+    </div>
+    <div class="gm-pane" id="p-users" hidden><div id="u-list" class="gm-list"></div></div>
+  </div>
+  <div id="toast" class="toast"></div>
+</div></section>
+''', extra_js=f'<script src="/gm.js?v={VER}" defer></script>', noindex=True)
+
+
+    page('/privacy', '隱私權政策', 'Victor 只要活著就有希望 網站的隱私權政策', '''
+<section><div class="wrap narrow">
+  <h1>隱私權政策</h1>
+  <p class="small">最後更新：2026 年 12 月 19 日</p>
+  <h3>留言與申請表單</h3>
+  <p>你在「此刻很難受」或「一對一修行交流」填寫的內容，會透過 FormSubmit 服務直接寄到 lulofriend@gmail.com。網站本身不保存這些內容。你可以不留真實姓名。</p>
+  <h3>帳號登入</h3>
+  <p>登入是選擇性的，使用網站的任何求助與閱讀功能都不需要登入。若你使用 Google 帳號登入，我們只會取得你的名字、Email 與大頭貼，用來辨識帳號與記錄登入時間，不會用於行銷，也不會提供給第三方。</p>
+  <h3>Cookie</h3>
+  <p>登入後，網站會設定一個登入用的 Cookie，讓你不用每頁重新登入。網站沒有使用廣告或追蹤 Cookie。</p>
+  <h3>外部內容</h3>
+  <p>「法訊與影片」頁會顯示靜慮林、解脫園的公開活動與 YouTube 影片縮圖，點開影片時會前往 YouTube，並適用 YouTube 的隱私權政策。</p>
+  <h3>查詢或刪除你的資料</h3>
+  <p>如果你想查詢或刪除你的帳號資料，請寫信到 <a href="mailto:lulofriend@gmail.com">lulofriend@gmail.com</a>，我會在收到後處理。</p>
+</div></section>
+''')
 
     page('/404', '找不到頁面', '找不到頁面', '''
 <section><div class="wrap narrow" style="text-align:center">
