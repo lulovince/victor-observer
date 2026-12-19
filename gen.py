@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""產生整個網站的 HTML。改了 article-*.txt 之後執行 python3 gen.py 重新產生。"""
+import html, pathlib, re
+
+ROOT = pathlib.Path(__file__).resolve().parent
+SRC = ROOT
+SITE = 'https://victor-observer.pages.dev'
+VER = '1'
+E = html.escape
+
+MENU = [('/now', '此刻很難受'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
+        ('/dhamma', '法訊與影片'), ('/about', '關於我')]
+
+CRISIS = '''<div class="crisis" role="region" aria-label="求助專線"><div class="wrap">
+  <b>此刻有危險或撐不住？請先打電話，有人在：</b>
+  <a href="tel:1925">安心專線 1925（24h）</a>
+  <a href="tel:1995">生命線 1995（24h）</a>
+  <a href="tel:1980">張老師 1980</a>
+  <a href="tel:119">緊急 119</a>
+</div></div>'''
+
+HOTLINES = '''<div class="hotlines">
+  <a class="hl" href="tel:1925"><b>1925</b><span>衛福部安心專線・24 小時・免付費</span></a>
+  <a class="hl" href="tel:1995"><b>1995</b><span>生命線・24 小時</span></a>
+  <a class="hl" href="tel:1980"><b>1980</b><span>張老師專線</span></a>
+  <a class="hl" href="tel:119"><b>119 / 110</b><span>有立即危險時</span></a>
+</div>
+<p class="small">不在台灣？請撥打你所在地的緊急電話。</p>'''
+
+def page(path, title, desc, body, active=''):
+    menu = ''.join(f'<a href="{u}"{" class=on" if u == active else ""}>{t}</a>' for u, t in MENU)
+    full_title = f'{title}｜Victor 只要活著就有希望' if title else 'Victor｜只要活著，就還有希望'
+    doc = f'''<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{E(full_title)}</title>
+<meta name="description" content="{E(desc)}">
+<meta property="og:title" content="{E(full_title)}">
+<meta property="og:description" content="{E(desc)}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{SITE}{path}">
+<meta name="theme-color" content="#22324a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌅</text></svg>">
+<link rel="stylesheet" href="/style.css?v={VER}">
+</head>
+<body>
+{CRISIS}
+<nav class="top"><div class="wrap">
+  <a class="logo" href="/">Victor<small>只要活著，就還有希望</small></a>
+  <div class="menu">{menu}</div>
+</div></nav>
+<main>
+{body}
+</main>
+<footer><div class="wrap">
+  <p><b>只要活著，就還有希望。</b></p>
+  <p>Threads：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a>　｜　Email：<a href="mailto:lulofriend@gmail.com">lulofriend@gmail.com</a></p>
+  <p>24 小時求助：安心專線 <a href="tel:1925">1925</a>・生命線 <a href="tel:1995">1995</a>・緊急 <a href="tel:119">119</a></p>
+  <p>所有分享源自學習隆波帕默尊者的教導；若有錯誤，是我個人解讀能力有限。這裡的陪伴不能取代醫療與心理專業。</p>
+</div></footer>
+<script src="/site.js?v={VER}" defer></script>
+</body>
+</html>
+'''
+    name = path.strip('/') or 'index'
+    out = ROOT / (name + '.html')
+    out.write_text(doc, encoding='utf-8')
+
+# ---------- 文章 ----------
+def load_articles():
+    arts = []
+    for f in sorted(SRC.glob('article-*.txt')):
+        head, body = f.read_text(encoding='utf-8').split('===\n', 1)
+        meta = dict(l.split(': ', 1) for l in head.strip().splitlines())
+        meta['slug'] = 'learn-' + f.stem[len('article-'):]
+        meta['body'] = body
+        arts.append(meta)
+    return arts
+
+def render_body(text):
+    out = []
+    for chunk in re.split(r'\n\s*\n', text.strip()):
+        lines = chunk.strip().splitlines()
+        buf = []
+        def flush():
+            if buf: out.append('<p>' + '<br>'.join(E(x) for x in buf) + '</p>'); buf.clear()
+        for l in lines:
+            if l.strip() == '---': flush(); out.append('<hr>')
+            elif l.startswith('### '): flush(); out.append(f'<h3>{E(l[4:])}</h3>')
+            else: buf.append(l)
+        flush()
+    return '\n'.join(out)
+
+FORM_NOTE = '<div class="warn">我會親自看每一則，但<b>不是即時回覆</b>。如果你此刻有危險，請先撥 <a href="tel:1925">1925</a> 或 <a href="tel:119">119</a>。</div>'
+HONEY = '<input class="hp" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true">'
+
+def build():
+    arts = load_articles()
+
+    # 首頁
+    first = arts[0]
+    page('/', '', '只要活著，就還有希望。想不開的時候，這裡有人陪你；想修行的時候，這裡有方法。', f'''
+<div class="hero">
+  <h1>只要活著，就還有希望。</h1>
+  <p>絕望會欺騙我們，讓我們以為它是永恆的。<br>但它不是。它來了就走，生了就滅。</p>
+  <div class="doors">
+    <a class="door warm" href="/now"><h3>我現在很難受</h3><span>先陪你穩住這一刻，再慢慢說</span></a>
+    <a class="door calm" href="/learn"><h3>我想開始修行</h3><span>覺察、經行，走向解脫的路</span></a>
+  </div>
+</div>
+<section><div class="wrap">
+  <div class="grid">
+    <div class="card"><div class="tag">生命支持</div><h3>給自己一個機會</h3><p>如果你有想不開的念頭，先別急著做任何決定。留言給我，我會親自回覆你。</p><a href="/now">先停一下 →</a></div>
+    <div class="card"><div class="tag">修行教學</div><h3>從日常開始的覺性訓練</h3><p>不依賴任何宗教形式，任何人都能做：知道心正在做什麼。</p><a href="/{first['slug']}">從第一篇開始 →</a></div>
+    <div class="card"><div class="tag">回饋世間時間</div><h3>一對一修行交流</h3><p>每天一個名額，線上語音約一小時，免費。</p><a href="/one-on-one">了解與申請 →</a></div>
+  </div>
+</div></section>
+<section><div class="wrap narrow" style="text-align:center">
+  <blockquote style="text-align:left">修行不是逃避生活，而是讓生活本身成為修行的道場。</blockquote>
+  <p class="small">每週六、日上午 10:00（台灣時間）有隆波帕默尊者法談直播（中文同聲翻譯）。<a href="/dhamma">看最新法訊與影片 →</a></p>
+</div></section>
+''')
+
+    # 此刻很難受
+    page('/now', '此刻很難受', '先停一下，給自己三分鐘。有想不開的念頭時，這裡有專線，也可以留言給 Victor。', f'''
+<div class="page-hero warm"><div class="wrap narrow">
+  <div class="tag" style="color:#ffe2cc">生命支持</div>
+  <h1>先停一下，給自己三分鐘</h1>
+  <p>不管你現在在想什麼，都先不用做任何決定。跟著做就好。</p>
+</div></div>
+<section><div class="wrap">
+  <div class="grid">
+    <div class="card step"><div class="num">1</div><div><h3>好好深呼吸三次</h3>慢慢吸，慢慢吐。只要知道自己正在呼吸就好。</div></div>
+    <div class="card step"><div class="num">2</div><div><h3>想像一個安全的地方</h3>你最放鬆、最安全、最舒服的地方。讓自己在那裡待一下。</div></div>
+    <div class="card step"><div class="num">3</div><div><h3>好好喝一杯水</h3>感受水的溫度，感受身體還在這裡。</div></div>
+  </div>
+  <blockquote>絕望會騙我們，說它是永恆的。但它不是。<br>不管什麼感受，都會過去的。很快會過去的。<br>給自己一個機會，也給我一個機會。</blockquote>
+</div></section>
+<section><div class="wrap">
+  <h2>現在就想找人說話</h2>
+  <p>電話那頭是受過訓練的人，24 小時都有人接。你不需要想好要說什麼。</p>
+  {HOTLINES}
+</div></section>
+<section id="contact"><div class="wrap two">
+  <div>
+    <h2>或者，留言給我</h2>
+    <p>有什麼困難，讓你還是有想不開的念頭？什麼都可以說，想到哪寫到哪。</p>
+    <div class="card"><b>送出之後</b><p class="small" style="margin:.5em 0 0">・訊息會直接寄到我的信箱，網站不保存任何資料。<br>・我會親自看每一則，盡快回覆你。<br>・也可以直接在 Threads 私訊我：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a></p></div>
+  </div>
+  <div>
+    <form data-mail data-subject="【網站留言】生命支持" data-result="r-now">
+      {FORM_NOTE}
+      {HONEY}
+      <label>怎麼稱呼你（可匿名）<input name="稱呼" maxlength="40" placeholder="例如：小雨"></label>
+      <label>我要怎麼聯絡你 <em>*</em><input name="聯絡方式" required maxlength="120" placeholder="Email、LINE 或 Threads 帳號，至少一個"></label>
+      <label>你現在的狀態
+        <select name="目前狀態"><option>想找人聊聊</option><option>有想不開的念頭</option><option>只是想說謝謝</option></select>
+      </label>
+      <label>想跟我說的話 <em>*</em><textarea name="想說的話" required maxlength="5000" placeholder="什麼都可以，想到哪寫到哪"></textarea></label>
+      <button class="btn" type="submit">送出給 Victor</button>
+    </form>
+    <div class="result" id="r-now" role="status" aria-live="polite"></div>
+  </div>
+</div></section>
+''', '/now')
+
+    # 修行教學列表
+    items = ''.join(f'<a class="item" href="/{a["slug"]}"><div><b>{i:02d}｜{E(a["title"])}</b><br><small>{E(a["summary"])}</small></div><span class="pill">{E(a["level"])}</span></a>' for i, a in enumerate(arts, 1))
+    page('/learn', '修行教學', '從日常開始的覺性訓練：日常發展覺性、經行三原則、開悟的盲點、無我與輪迴。', f'''
+<div class="page-hero"><div class="wrap narrow">
+  <div class="tag" style="color:#ffd9bd">修行教學</div>
+  <h1>從日常開始的覺性訓練</h1>
+  <p>修行從日常起心動念的覺知開始。建議依序閱讀。</p>
+</div></div>
+<section><div class="wrap narrow">
+  <div class="list">{items}</div>
+  <div class="card" style="margin-top:28px"><b>註</b><p class="small" style="margin:.4em 0 0">我所有的分享，都源自於學習隆波帕默尊者。由於我修證水平有限，若有任何錯誤，都是我個人能力有限、解讀的問題。詳細還請直接參考<a href="/dhamma">隆波帕默尊者的教導</a>，更為保險。我只為拋磚引玉，盡一份力。</p></div>
+</div></section>
+''', '/learn')
+
+    # 各篇文章
+    for i, a in enumerate(arts):
+        prev = f'<a href="/{arts[i-1]["slug"]}">← {E(arts[i-1]["title"])}</a>' if i else '<span></span>'
+        nxt = f'<a href="/{arts[i+1]["slug"]}">{E(arts[i+1]["title"])} →</a>' if i + 1 < len(arts) else '<a href="/one-on-one">想進一步交流？申請一對一 →</a>'
+        page(f'/{a["slug"]}', a['title'], a['summary'], f'''
+<div class="wrap narrow">
+  <article class="post">
+    <div class="tag">{i+1:02d}｜{E(a["level"])}</div>
+    <h1>{E(a["title"])}</h1>
+    <div class="meta">Victor・{E(a["date"])}・<a href="{E(a["source"])}" target="_blank" rel="noopener">Threads 原文</a></div>
+    {render_body(a["body"])}
+  </article>
+  <div class="pager">{prev}{nxt}</div>
+</div>
+''', '/learn')
+
+    # 一對一
+    page('/one-on-one', '一對一修行交流', '回饋世間時間：每天一個名額，線上語音約一小時，免費。', f'''
+<div class="page-hero"><div class="wrap narrow">
+  <div class="tag" style="color:#ffd9bd">回饋世間時間</div>
+  <h1>一對一修行交流</h1>
+  <p>每天一個名額，給真的想修行的人。</p>
+</div></div>
+<section><div class="wrap two">
+  <div>
+    <h2>方式</h2>
+    <p>線上語音通話，約一小時。<br>無經驗也可以。</p>
+    <h2>費用</h2>
+    <p><b>免費。</b>等你有能力支援的時候，衡量自身能力，去支持任意公益項目就好。</p>
+    <p>收不收費不是重點。我希望花出去的時間能夠被重視，留給真的想修行的人。如果你經濟方面有困難，可以一直免費，不用客氣。</p>
+    <div class="card"><p class="small" style="margin:0">如果你現在是因為很難受、有想不開的念頭，不用填這份表，請直接到 <a href="/now">此刻很難受</a>。</p></div>
+  </div>
+  <div>
+    <form data-mail data-subject="【網站申請】一對一修行交流" data-result="r-one">
+      {HONEY}
+      <label>怎麼稱呼你 <em>*</em><input name="稱呼" required maxlength="40"></label>
+      <label>你的修行目標 <em>*</em><input name="修行目標" required maxlength="300"></label>
+      <label>現在的修行方式（無經驗可）<textarea name="現在的修行方式" maxlength="2000" style="min-height:90px"></textarea></label>
+      <label>之後每天願意投資的時間 <em>*</em>
+        <select name="每天投入時間" required><option value="">請選擇</option><option>15 分鐘以內</option><option>15–30 分鐘</option><option>30–60 分鐘</option><option>1–3 小時</option><option>3 小時以上</option></select>
+      </label>
+      <label>你有多少決心？<em>*</em><textarea name="決心" required maxlength="2000" style="min-height:90px" placeholder="用自己的話說，你願意堅持多久"></textarea></label>
+      <label>通訊聯絡方式 <em>*</em><input name="聯絡方式" required maxlength="120" placeholder="Email、LINE 或 Threads 帳號"></label>
+      <button class="btn calm" type="submit">送出申請</button>
+    </form>
+    <div class="result" id="r-one" role="status" aria-live="polite"></div>
+  </div>
+</div></section>
+''', '/one-on-one')
+
+    # 法訊與影片
+    page('/dhamma', '法訊與影片', '隆波帕默尊者法談直播時間、靜慮林最新法訊，以及靜慮林、解脫園的最新開示影片，每小時自動更新。', '''
+<div class="page-hero"><div class="wrap narrow">
+  <div class="tag" style="color:#ffd9bd">隆波帕默尊者體系</div>
+  <h1>法訊與影片</h1>
+  <p>直接從靜慮林、解脫園的官方頻道自動更新。</p>
+</div></div>
+<div id="feed">
+<section><div class="wrap">
+  <h2>法談直播</h2>
+  <div class="card" style="margin-bottom:18px"><b>隆波帕默尊者法談直播（中文同聲翻譯）</b><br>每週六、日 上午 10:00–11:00（台灣時間）<br><span class="small">直播平台：<a href="https://www.youtube.com/@ShiNeLing" target="_blank" rel="noopener">靜慮林 YouTube</a>・<a href="https://www.youtube.com/@JieTuoYuan" target="_blank" rel="noopener">解脫園 YouTube</a></span></div>
+  <h3>近期法訊</h3>
+  <div class="events" id="events"><p class="loading">讀取中…</p></div>
+  <p class="small" style="margin-top:12px">來源：<a href="https://www.shineling.org/upcoming-event/" target="_blank" rel="noopener">靜慮林法行曆</a>。靜慮林每月也有<a href="https://www.shineling.org/events/interview/" target="_blank" rel="noopener">線上禪修指導</a>開放報名，報名方式與資格以官方頁面為準。</p>
+</div></section>
+<section><div class="wrap">
+  <h2>靜慮林 最新影片</h2>
+  <div class="videos" id="v-snl"><p class="loading">讀取中…</p></div>
+  <p class="small"><a href="https://www.youtube.com/@ShiNeLing" target="_blank" rel="noopener">前往 靜慮林 Shi Ne Ling Monastery 頻道 →</a></p>
+</div></section>
+<section><div class="wrap">
+  <h2>解脫園 最新影片</h2>
+  <div class="videos" id="v-jty"><p class="loading">讀取中…</p></div>
+  <p class="small"><a href="https://www.youtube.com/@JieTuoYuan" target="_blank" rel="noopener">前往 解脫園 Jie Tuo Yuan 頻道 →</a></p>
+</div></section>
+<section><div class="wrap">
+  <h2>更多官方資源</h2>
+  <div class="grid">
+    <a class="card" href="https://www.shineling.org/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h3>靜慮林官網</h3><p class="small">影視廳、法音泉、法文庫：隆波帕默尊者及指定導師的法談與文字。</p></a>
+    <a class="card" href="https://www.shineling.org/biography/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h3>師承錄</h3><p class="small">隆波帕默尊者生平，以及為華人學員指定的指導老師。</p></a>
+    <a class="card" href="https://www.youtube.com/@JieTuoYuan" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h3>解脫園 YouTube</h3><p class="small">隆波帕默尊者中文弘法基金會：法談、禪修營開示（中文同聲翻譯）。</p></a>
+  </div>
+</div></section>
+</div>
+''', '/dhamma')
+
+    # 關於
+    page('/about', '關於我', 'Victor｜Observer：分享真正的修行，也持續進行免費的生命支持與公益協助。', '''
+<div class="page-hero"><div class="wrap narrow">
+  <div class="tag" style="color:#ffd9bd">關於我</div>
+  <h1>Victor｜Observer</h1>
+  <p>看見自己，理解生命。</p>
+</div></div>
+<section><div class="wrap narrow">
+  <p>分享真正的修行：覺察習氣、破解修行盲點、因果與輪迴、解脫之道。</p>
+  <p>提供一對一修行交流與指導，也持續進行免費的生命支持與公益協助。</p>
+  <blockquote>能救一個是一個。不要放棄生命，只要活著，就還有希望。</blockquote>
+  <p>每次講完真實的方法，都會耗費大量的心力，有氣力放盡的感覺。但很值得，我會繼續做下去。</p>
+  <div class="card">
+    <b>聲明</b>
+    <p class="small" style="margin:.4em 0 0">我所有的分享，都源自於學習<a href="/dhamma">隆波帕默尊者</a>。由於我修證水平有限，若有任何錯誤，都是我個人能力有限、解讀的問題。<br>
+    我不是醫師或心理師，這裡的陪伴不能取代醫療與心理專業。需要專業協助時，請找身心科，或撥打安心專線 1925。</p>
+  </div>
+  <p style="margin-top:24px"><a class="btn" href="/now#contact">聯絡我</a>　<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">Threads @victor.observer</a></p>
+</div></section>
+''', '/about')
+
+    page('/404', '找不到頁面', '找不到頁面', '''
+<section><div class="wrap narrow" style="text-align:center">
+  <h1>這一頁不見了</h1>
+  <p>但你還在這裡，這才是最重要的。</p>
+  <p><a class="btn" href="/">回首頁</a></p>
+</div></section>
+''')
+
+if __name__ == '__main__':
+    build()
+    print('done')
