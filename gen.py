@@ -270,6 +270,8 @@ def build():
 <section><div class="wrap">
   <h2>法談直播</h2>
   <div class="card" style="margin-bottom:18px"><b>隆波帕默尊者法談直播（中文同聲翻譯）</b><br>每週六、日 上午 10:00–11:00（台灣時間）<br><span class="small">直播平台：<a href="https://www.youtube.com/@ShiNeLing" target="_blank" rel="noopener">靜慮林 YouTube</a>・<a href="https://www.youtube.com/@JieTuoYuan" target="_blank" rel="noopener">解脫園 YouTube</a></span></div>
+  <h3>南傳早晚課</h3>
+  <div class="card" style="margin-bottom:18px;padding:0;overflow:hidden"><div style="position:relative;padding-top:56.25%"><iframe src="https://www.youtube-nocookie.com/embed/pvRi_herFI8" title="南傳早晚課" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div><div style="padding:12px 16px" class="small">早晚課可以跟著影片一起念誦。影片來源：台灣四念處學會・<a href="https://www.youtube.com/watch?v=pvRi_herFI8" target="_blank" rel="noopener">在 YouTube 開啟 →</a></div></div>
   <h3>近期法訊</h3>
   <div class="events" id="events"><p class="loading">讀取中…</p></div>
   <p class="small" style="margin-top:12px">來源：<a href="https://www.shineling.org/upcoming-event/" target="_blank" rel="noopener">靜慮林法行曆</a>。靜慮林每月也有<a href="https://www.shineling.org/events/interview/" target="_blank" rel="noopener">線上禪修指導</a>開放報名，報名方式與資格以官方頁面為準。</p>
