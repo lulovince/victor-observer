@@ -176,10 +176,10 @@ def build():
   <div>
     <h2>或者，留言給我</h2>
     <p>有什麼困難，讓你還是有想不開的念頭？什麼都可以說，想到哪寫到哪。</p>
-    <div class="card"><b>送出之後</b><p class="small" style="margin:.5em 0 0">・訊息會直接寄到我的信箱，網站不保存任何資料。<br>・我會親自看每一則，盡快回覆你。<br>・也可以直接在 Threads 私訊我：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a></p></div>
+    <div class="card"><b>送出之後</b><p class="small" style="margin:.5em 0 0">・訊息只有我看得到，同時會轉寄到我的信箱。<br>・我會親自看每一則，盡快回覆你。<br>・也可以直接在 Threads 私訊我：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a></p></div>
   </div>
   <div>
-    <form data-mail data-subject="【網站留言】生命支持" data-result="r-now">
+    <form data-mail data-kind="now" data-result="r-now">
       {FORM_NOTE}
       {HONEY}
       <label>怎麼稱呼你（可匿名）<input name="稱呼" maxlength="40" placeholder="例如：小雨"></label>
@@ -242,7 +242,7 @@ def build():
     <div class="card"><p class="small" style="margin:0">如果你現在是因為很難受、有想不開的念頭，不用填這份表，請直接到 <a href="/now">此刻很難受</a>。</p></div>
   </div>
   <div>
-    <form data-mail data-subject="【網站申請】一對一修行交流" data-result="r-one">
+    <form data-mail data-kind="one" data-result="r-one">
       {HONEY}
       <label>怎麼稱呼你 <em>*</em><input name="稱呼" required maxlength="40"></label>
       <label>你的修行目標 <em>*</em><input name="修行目標" required maxlength="300"></label>
@@ -370,7 +370,7 @@ def build():
   <h1>GM 面板</h1>
   <div id="gm-gate"><p class="loading">確認登入中…</p></div>
   <div id="gm-app" hidden>
-    <div class="gm-tabs"><button class="on" data-pane="p-news">公告與活動（<span id="n-count">0</span>）</button><button data-pane="p-live">直播設定</button><button data-pane="p-q">問題（<span id="q-count">-</span>）</button><button data-pane="p-rep">檢舉／危機（<span id="r-count">-</span>）</button><button data-pane="p-users">會員（<span id="u-count">-</span>）</button><a href="/" target="_blank" rel="noopener">看首頁 ↗</a></div>
+    <div class="gm-tabs"><button class="on" data-pane="p-news">公告與活動（<span id="n-count">0</span>）</button><button data-pane="p-msg">留言／申請（<span id="m-count">-</span>）</button><button data-pane="p-live">直播設定</button><button data-pane="p-q">問題（<span id="q-count">-</span>）</button><button data-pane="p-rep">檢舉／危機（<span id="r-count">-</span>）</button><button data-pane="p-users">會員（<span id="u-count">-</span>）</button><a href="/" target="_blank" rel="noopener">看首頁 ↗</a></div>
     <div class="gm-pane" id="p-news">
       <form id="n-form" class="card">
         <h3 id="n-form-title">新增公告／活動</h3>
@@ -392,6 +392,7 @@ def build():
       </form>
       <div id="n-list" class="gm-list"></div>
     </div>
+    <div class="gm-pane" id="p-msg" hidden><p class="small">「此刻很難受」留言與「一對一交流」申請。⚠ 標記是對方選了「有想不開的念頭」或內容有危機字詞。</p><div id="m-list" class="gm-list"></div></div>
     <div class="gm-pane" id="p-live" hidden>
       <form id="l-form" class="card">
         <h3>每週 Google Meet 直播</h3>
@@ -422,9 +423,9 @@ def build():
   <h1>隱私權政策</h1>
   <p class="small">最後更新：2026 年 12 月 19 日</p>
   <h3>留言與申請表單</h3>
-  <p>你在「此刻很難受」或「一對一修行交流」填寫的內容，會透過 FormSubmit 服務直接寄到 lulofriend@gmail.com。網站本身不保存這些內容。你可以不留真實姓名。</p>
+  <p>你在「此刻很難受」或「一對一修行交流」填寫的內容，會存放在網站的資料庫，只有網站管理者（Victor）看得到，並透過 FormSubmit 服務轉寄到 lulofriend@gmail.com。你可以不留真實姓名。</p>
   <h3>帳號登入</h3>
-  <p>登入是選擇性的，使用網站的任何求助與閱讀功能都不需要登入。若你使用 Google 帳號登入，我們只會取得你的名字、Email 與大頭貼，用來辨識帳號與記錄登入時間，不會用於行銷，也不會提供給第三方。</p>
+  <p>登入是選擇性的，使用網站的任何求助與閱讀功能都不需要登入。若你使用 Google 帳號登入，我們只會取得你的名字、Email 與大頭貼，用來辨識帳號與記錄登入時間；在共修堂只會顯示你自己設定的暱稱。這些資料不會用於行銷，也不會提供給第三方。</p>\n  <h3>共修堂、聊天與私訊</h3>\n  <p>你在共修堂的狀態、世界頻道訊息、私訊、個人頁與提問，會存放在網站資料庫。為了保護大家的安全，管理者可以刪除違規訊息、處理檢舉；當訊息中出現可能有自身安全危險的字詞時，系統會提醒你求助專線，並通知管理者關心。</p>
   <h3>Cookie</h3>
   <p>登入後，網站會設定一個登入用的 Cookie，讓你不用每頁重新登入。網站沒有使用廣告或追蹤 Cookie。</p>
   <h3>外部內容</h3>

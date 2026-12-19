@@ -1,6 +1,5 @@
 // 表單：寄到 Victor 的信箱（經 FormSubmit 轉寄，網站本身不保存任何資料）
-const MAIL_ENDPOINT = 'https://formsubmit.co/ajax/lulofriend@gmail.com';
-
+// 表單：存進網站資料庫（只有 Victor 在 GM 面板看得到），並轉寄到信箱
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
 document.querySelectorAll('form[data-mail]').forEach(form=>{
@@ -11,18 +10,14 @@ document.querySelectorAll('form[data-mail]').forEach(form=>{
     const btn = form.querySelector('button[type=submit]');
     const data = {};
     new FormData(form).forEach((v,k)=>{ if(k!=='_honey') data[k]=v; });
-    data._subject = form.dataset.subject + (data['稱呼'] ? '｜' + data['稱呼'] : '');
-    data._template = 'table';
-    data._captcha = 'false';
     btn.disabled = true; const old = btn.textContent; btn.textContent = '送出中…';
     let ok = false;
     try {
-      const r = await fetch(MAIL_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(data)});
-      const j = await r.json().catch(()=>({}));
-      ok = r.ok && String(j.success) !== 'false';
+      const r = await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind: form.dataset.kind || 'now', fields: data})});
+      ok = r.ok;
     } catch(err){ ok = false; }
     btn.disabled = false; btn.textContent = old;
-    const urgent = (data['目前狀態']||'').includes('想不開');
+    const urgent = (data['目前狀態']||'').includes('想不開') || /(自殺|想死|不想活|活不下去|輕生|結束生命)/.test(Object.values(data).join(' '));
     const lines = '<p><b>如果你此刻有危險，請現在就撥：</b><br><a href="tel:1925">安心專線 1925</a>（24 小時）・<a href="tel:1995">生命線 1995</a>（24 小時）・<a href="tel:119">119</a></p>';
     if (ok) {
       form.style.display = 'none';

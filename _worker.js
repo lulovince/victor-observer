@@ -145,6 +145,7 @@ async function ensureSchema(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS qvotes(qid INTEGER, sub TEXT, PRIMARY KEY(qid, sub))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, sec INTEGER DEFAULT 0)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, data TEXT, sub TEXT, crisis INTEGER DEFAULT 0, handled INTEGER DEFAULT 0, mailed INTEGER DEFAULT 0, ts INTEGER)`),
   ]);
   schemaReady = true;
 }
@@ -188,7 +189,7 @@ function canTalk(p) { return p && !p.banned && !(p.muted_until > Date.now()); }
 const lastPost = new Map();
 function tooFast(sub, ms = 1500) { const t = Date.now(), l = lastPost.get(sub) || 0; if (t - l < ms) return true; lastPost.set(sub, t); return false; }
 
-async function hallApi(req, env, url, user) {
+async function hallApi(req, env, url, user, ctx) {
   const db = env.HDB; if (!db) return json({ error: '資料庫尚未設定' }, 503);
   await ensureSchema(db);
   const p = url.pathname, m = req.method;
@@ -373,6 +374,27 @@ async function hallApi(req, env, url, user) {
     return json({ ok: true, crisis });
   }
 
+
+  // ---- 網站留言／一對一申請：存進資料庫（GM 面板看得到），再轉寄到信箱 ----
+  if (p === '/api/contact' && m === 'POST') {
+    const kind = body.kind === 'one' ? 'one' : 'now';
+    if (body._honey) return json({ ok: true });
+    const ip = req.headers.get('CF-Connecting-IP') || '';
+    if (ip && tooFast('ip:' + ip, 8000)) return json({ error: '送出太頻繁，請稍後再試' }, 429);
+    const data = {};
+    for (const [k, v] of Object.entries(body.fields || {})) { if (Object.keys(data).length < 12) data[cleanText(k, 20)] = cleanText(v, 5000); }
+    const all = Object.values(data).join(' ');
+    if (all.trim().length < 2) return json({ error: '請填寫內容' }, 400);
+    const crisis = CRISIS_RE.test(all) || data['目前狀態'] === '有想不開的念頭';
+    const r = await db.prepare('INSERT INTO messages(kind,data,sub,crisis,ts) VALUES(?,?,?,?,?)').bind(kind, JSON.stringify(data), user ? user.sub : '', crisis ? 1 : 0, Date.now()).run();
+    const id = r.meta.last_row_id;
+    const subject = (kind === 'one' ? '【網站申請】一對一修行交流' : '【網站留言】生命支持') + (crisis ? '（⚠ 想不開）' : '') + (data['稱呼'] ? '｜' + data['稱呼'] : '');
+    const mail = fetch('https://formsubmit.co/ajax/' + GM_EMAILS[0], { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Origin: SITE_ORIGIN, Referer: SITE_ORIGIN + '/' }, body: JSON.stringify({ ...data, _subject: subject, _template: 'table', _captcha: 'false' }), signal: AbortSignal.timeout(25000) })
+      .then(x => x.ok ? db.prepare('UPDATE messages SET mailed=1 WHERE id=?').bind(id).run() : null).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(mail);
+    return json({ ok: true, crisis });
+  }
+
   // ---- GM 管理 ----
   if (p.startsWith('/api/gm/') && !gm) return json({ error: '沒有權限' }, 403);
   if (p === '/api/gm/live' && m === 'POST') {
@@ -407,13 +429,15 @@ async function hallApi(req, env, url, user) {
     if (body.act === 'unban') await db.prepare('UPDATE profiles SET banned=0 WHERE sub=?').bind(id).run();
     return json({ ok: true });
   }
+  if (p === '/api/gm/messages' && m === 'GET') return json((await db.prepare('SELECT * FROM messages ORDER BY handled ASC, id DESC LIMIT 200').all()).results.map(x => ({ ...x, data: JSON.parse(x.data || '{}') })));
+  if (p === '/api/gm/messages' && m === 'POST') { await db.prepare('UPDATE messages SET handled=? WHERE id=?').bind(body.v ? 1 : 0, body.id | 0).run(); return json({ ok: true }); }
   if (p === '/api/gm/members' && m === 'GET') {
     return json((await db.prepare('SELECT sub,email,nick,status,total_sec,days,created,muted_until,banned FROM profiles ORDER BY created DESC LIMIT 500').all()).results);
   }
   return null;
 }
 
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   const p = url.pathname, m = req.method;
   if (!env.DB) return json({ error: '資料庫尚未設定' }, 503);
   if (m !== 'GET' && !sameOrigin(req)) return json({ error: 'forbidden' }, 403);
@@ -431,8 +455,8 @@ async function api(req, env, url) {
     if (user && env.HDB) { try { await ensureSchema(env.HDB); prof = await getProfile(env.HDB, user); } catch (e) {} }
     return json({ user: user && { id: user.sub, email: user.email, name: prof ? prof.nick : user.name, picture: user.picture }, gm: isGM(user), nick: prof && prof.nick });
   }
-  if (/^\/api\/(live|q|q\/vote|u|friends|report|dm|hall\/\w+|gm\/(live|q|reports|chat|member|members))$/.test(p)) {
-    const h = await hallApi(req, env, url, user);
+  if (/^\/api\/(live|q|q\/vote|u|friends|report|dm|hall\/\w+|contact|gm\/(live|q|reports|chat|member|members|messages))$/.test(p)) {
+    const h = await hallApi(req, env, url, user, ctx);
     if (h) return h;
   }
 
@@ -490,7 +514,7 @@ export default {
     if (url.pathname === '/api/feed') return feed(request, ctx);
     if (url.pathname === '/hall-bg.webp') return hallBg(env);
     if (url.pathname.startsWith('/api/')) {
-      try { return await api(request, env, url); } catch (e) { return json({ error: '伺服器錯誤' }, 500); }
+      try { return await api(request, env, url, ctx); } catch (e) { return json({ error: '伺服器錯誤' }, 500); }
     }
     // 原始檔不對外提供
     if (/^\/(gen\.py|article-.*\.txt|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });

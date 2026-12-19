@@ -64,6 +64,7 @@
     if (t.dataset.pane==='p-q') loadQ();
     if (t.dataset.pane==='p-rep') loadRep();
     if (t.dataset.pane==='p-live') loadLive();
+    if (t.dataset.pane==='p-msg') loadMsg();
   });
 
   // ---- 會員（D1）----
@@ -99,7 +100,16 @@
     e.preventDefault(); const b = Object.fromEntries(new FormData(lf)); b.weekday=+b.weekday; b.duration=+b.duration; b.enabled = lf.elements.enabled.checked;
     try { await api('/api/gm/live',{method:'POST',body:JSON.stringify(b)}); toast('已儲存，首頁已更新'); } catch(err){ toast(err.message,true); }
   });
+  // ---- 留言／申請 ----
+  async function loadMsg(){
+    const ms = await api('/api/gm/messages'); $('#m-count').textContent = ms.filter(x=>!x.handled).length;
+    $('#m-list').innerHTML = ms.map(x=>`<div class="gm-row${x.handled?' off':''}"${x.crisis&&!x.handled?' style="border:2px solid #b3261e"':''}><div><b>${x.crisis?'⚠ ':''}${x.kind==='one'?'🧘 一對一申請':'💬 生命支持留言'}</b>　<span class="small">${E(new Date(x.ts).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}))}${x.mailed?'・已轉寄信箱':''}${x.handled?'・已處理':''}</span>
+      ${Object.entries(x.data).map(([k,v])=>`<div><span class="small">${E(k)}：</span>${E(v).replace(/\n/g,'<br>')}</div>`).join('')}</div>
+      <div class="gm-actions"><button data-id="${x.id}" data-v="${x.handled?0:1}">${x.handled?'改回未處理':'標為已處理'}</button></div></div>`).join('') || '<p class="small">目前沒有留言。</p>';
+    $('#m-list').querySelectorAll('button[data-id]').forEach(b=>b.onclick=async()=>{ await api('/api/gm/messages',{method:'POST',body:JSON.stringify({id:+b.dataset.id,v:+b.dataset.v})}); loadMsg(); });
+  }
   // 一進來先載入未處理數量
+  api('/api/gm/messages').then(ms=>$('#m-count').textContent=ms.filter(x=>!x.handled).length).catch(()=>{});
   api('/api/gm/reports').then(rs=>$('#r-count').textContent=rs.filter(r=>!r.handled).length).catch(()=>{});
   api('/api/gm/q').then(qs=>$('#q-count').textContent=qs.filter(q=>!q.answered&&!q.hidden).length).catch(()=>{});
 
