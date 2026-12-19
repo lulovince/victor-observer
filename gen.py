@@ -5,10 +5,10 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '2'
+VER = '3'
 E = html.escape
 
-MENU = [('/now', '此刻很難受'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
+MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
         ('/dhamma', '法訊與影片'), ('/about', '關於我')]
 
 CRISIS = '''<div class="crisis" role="region" aria-label="求助專線"><div class="wrap">
@@ -116,6 +116,28 @@ def build():
   <div class="tag">最新消息</div>
   <h2>宣傳與活動</h2>
   <div class="news-list"></div>
+</div></section>
+<section id="live" class="livesec"><div class="wrap">
+  <div class="tag">每週線上互動</div>
+  <h2>每週 Google Meet 共修問答</h2>
+  <div class="live2">
+    <div class="lcard" id="live-card"><p class="loading" style="color:#fff">讀取中…</p></div>
+    <form id="q-form" class="card">
+      <b>想問什麼？想聽什麼？</b>
+      <p class="small" style="margin:.3em 0 .6em">每週直播時，我會挑大家最想知道的問題回答。</p>
+      <label>類型<select name="type"><option>疑難雜症</option><option>想聽的主題</option></select></label>
+      <label>內容 <em>*</em><textarea name="text" required maxlength="500" rows="3" placeholder="例如：打坐時一直昏沉怎麼辦？"></textarea></label>
+      <label class="chk"><input type="checkbox" name="anon" checked> 匿名顯示</label>
+      <button class="btn" type="submit">送出問題</button>
+      <p class="small" id="q-msg" style="margin:0"></p>
+    </form>
+  </div>
+  <h3 style="margin-top:26px">大家的問題 <span class="small">（按 🙏 表示你也想知道）</span></h3>
+  <div id="q-list" class="qlist"><p class="loading">讀取中…</p></div>
+</div></section>
+<section class="hallcta"><div class="wrap" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:space-between">
+  <div><div class="tag">線上共修堂</div><h2 style="margin:0">一個人修行，也可以不孤單</h2><p class="small" style="margin:.4em 0 0">在解脫園寺坐上一個坐墊，和大家一起靜靜用功。</p></div>
+  <a class="btn" href="/hall">🪷 進入共修堂</a>
 </div></section>
 <section><div class="wrap">
   <div class="grid">
@@ -295,6 +317,45 @@ def build():
 ''', '/about')
 
 
+
+    page('/hall', '線上共修堂', '在解脫園寺的線上共修堂，和大家一起靜坐、經行、互相鼓勵。', '''
+<div id="hall" class="hall">
+  <div class="hstage">
+    <canvas id="hcv" width="1296" height="816" aria-label="解脫園寺共修堂"></canvas>
+    <div class="hhud"><span class="hpill">🪷 線上共修堂・解脫園寺</span><span class="hpill">🧘 此刻 <b id="h-count">0</b> 人共修</span><span class="hpill">今日共修 <b id="h-today">0</b> 分鐘</span></div>
+    <div class="sitbar" id="sitbar"><span>讀取中…</span></div>
+  </div>
+  <div class="hside">
+    <div class="htabs"><a data-tab="chat" class="on">🌏 世界頻道</a><a data-tab="dm" id="t-dm">💬 私訊</a><a data-tab="fr">👥 好友</a></div>
+    <div class="hpane" id="p-chat">
+      <div class="hrules">共修守則：彼此尊重、不批評他人修行、不談政治與商業。<a href="/now">此刻很難受？</a></div>
+      <div class="hchat" id="h-chat"></div>
+      <form id="h-form" class="hform"><input id="h-input" maxlength="300" placeholder="說點什麼…"><button class="hbtn">送出</button></form>
+    </div>
+    <div class="hpane" id="p-dm" hidden></div>
+    <div class="hpane" id="p-fr" hidden></div>
+  </div>
+  <div class="hmenu" id="h-menu"></div>
+  <div class="hmodal" id="h-teach"><div class="hcard dark"><div style="display:flex;justify-content:space-between"><b style="color:#ffd84d;font-size:17px">🙏 隆波尊者</b><a href="#" class="close" style="color:#ffe9a8">✕</a></div><div class="tabs2"></div><div class="tbody"></div><button class="hbtn close" style="margin-top:12px">合十 🙏</button></div></div>
+  <div class="hmodal" id="h-crisis"><div class="hcard">
+    <h3 style="margin-top:0">謝謝你說出來。</h3>
+    <p>如果你此刻很難受、有傷害自己的念頭，請先打電話，電話那頭有人 24 小時在：</p>
+    <p><a class="btn" href="tel:1925">安心專線 1925</a> <a class="btn calm" href="tel:1995">生命線 1995</a> <a class="btn" style="background:#b3261e" href="tel:119">緊急 119</a></p>
+    <p class="small">你也可以到 <a href="/now">此刻很難受</a> 留言給 Victor。這個視窗只有你看得到。</p>
+    <button class="hbtn close">我知道了</button>
+  </div></div>
+  <div id="h-toast" class="toast"></div>
+</div>
+''', '/hall', extra_js=f'<script src="/hall.js?v={VER}" defer></script>')
+
+    page('/u', '會員個人頁', '線上共修堂的會員個人頁', '''
+<section><div class="wrap narrow">
+  <div id="uprof"><p class="loading">讀取中…</p></div>
+  <div id="uedit" hidden></div>
+  <div id="toast" class="toast"></div>
+</div></section>
+''', '/hall', extra_js=f'<script src="/u.js?v={VER}" defer></script>', noindex=True)
+
     page('/login', '登入', '登入 Victor 網站帳號', '''
 <section><div class="wrap narrow" style="text-align:center">
   <h1>登入</h1>
@@ -309,7 +370,7 @@ def build():
   <h1>GM 面板</h1>
   <div id="gm-gate"><p class="loading">確認登入中…</p></div>
   <div id="gm-app" hidden>
-    <div class="gm-tabs"><button class="on" data-pane="p-news">公告與活動（<span id="n-count">0</span>）</button><button data-pane="p-users">會員（<span id="u-count">-</span>）</button><a href="/" target="_blank" rel="noopener">看首頁 ↗</a></div>
+    <div class="gm-tabs"><button class="on" data-pane="p-news">公告與活動（<span id="n-count">0</span>）</button><button data-pane="p-live">直播設定</button><button data-pane="p-q">問題（<span id="q-count">-</span>）</button><button data-pane="p-rep">檢舉／危機（<span id="r-count">-</span>）</button><button data-pane="p-users">會員（<span id="u-count">-</span>）</button><a href="/" target="_blank" rel="noopener">看首頁 ↗</a></div>
     <div class="gm-pane" id="p-news">
       <form id="n-form" class="card">
         <h3 id="n-form-title">新增公告／活動</h3>
@@ -331,6 +392,24 @@ def build():
       </form>
       <div id="n-list" class="gm-list"></div>
     </div>
+    <div class="gm-pane" id="p-live" hidden>
+      <form id="l-form" class="card">
+        <h3>每週 Google Meet 直播</h3>
+        <div class="gm-grid">
+          <label>星期<select name="weekday"><option value="0">日</option><option value="1">一</option><option value="2">二</option><option value="3">三</option><option value="4">四</option><option value="5">五</option><option value="6">六</option></select></label>
+          <label>開始時間（台灣時間）<input type="time" name="time" value="20:30"></label>
+          <label>長度（分鐘）<input type="number" name="duration" min="15" max="240" value="60"></label>
+          <label>本週暫停（選填，填那天日期）<input type="date" name="skip"></label>
+        </div>
+        <label>Google Meet 連結<input name="meet" type="url" placeholder="https://meet.google.com/xxx-xxxx-xxx"></label>
+        <label>本週主題（選填）<input name="topic" maxlength="80"></label>
+        <label>備註（選填）<input name="note" maxlength="300" placeholder="例如：歡迎帶著問題來"></label>
+        <div class="gm-checks"><label class="chk"><input type="checkbox" name="enabled" checked> 在首頁顯示</label></div>
+        <button class="btn" type="submit">儲存</button>
+      </form>
+    </div>
+    <div class="gm-pane" id="p-q" hidden><div id="q-glist" class="gm-list"></div></div>
+    <div class="gm-pane" id="p-rep" hidden><p class="small">「危機」是系統偵測到有人在聊天、私訊、狀態或問題裡寫到想不開的字詞，對方已經自動看到求助專線。建議你主動私訊關心。</p><div id="r-list" class="gm-list"></div></div>
     <div class="gm-pane" id="p-users" hidden><div id="u-list" class="gm-list"></div></div>
   </div>
   <div id="toast" class="toast"></div>

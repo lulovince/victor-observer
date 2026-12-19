@@ -120,6 +120,299 @@ function sanitizeNews(b, old = {}) {
   };
 }
 
+// ---------- 線上共修堂 / 會員社群（D1 資料庫，綁定名稱 HDB）----------
+const MATS = 18;
+const STALE_MS = 60000;          // 60 秒沒回應視為離座
+const MAX_SIT_SEC = 3 * 3600;    // 單次最多計 3 小時
+const CRISIS_RE = /(自殺|自杀|想死|去死|不想活|活不下去|活著好累|活着好累|結束生命|结束生命|輕生|轻生|跳樓|跳楼|割腕|燒炭|烧炭|了結自己|了结自己|想消失|吞藥|吞药|不如死|死了算了|想離開這個世界|離開這世界)/;
+const twDay = (t = Date.now()) => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);
+const nowS = () => Math.floor(Date.now() / 1000);
+
+let schemaReady = false;
+async function ensureSchema(db) {
+  if (schemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS profiles(sub TEXT PRIMARY KEY, email TEXT, nick TEXT, bio TEXT DEFAULT '', status TEXT DEFAULT '', video_url TEXT DEFAULT '', video_title TEXT DEFAULT '', color INTEGER DEFAULT 0, total_sec INTEGER DEFAULT 0, days INTEGER DEFAULT 0, last_day TEXT DEFAULT '', created INTEGER, muted_until INTEGER DEFAULT 0, banned INTEGER DEFAULT 0)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS seats(mat INTEGER PRIMARY KEY, sub TEXT UNIQUE, since INTEGER, last_seen INTEGER)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, sub TEXT, nick TEXT, text TEXT, ts INTEGER, kind TEXT DEFAULT 'msg', deleted INTEGER DEFAULT 0)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS dms(id INTEGER PRIMARY KEY AUTOINCREMENT, f TEXT, t TEXT, text TEXT, ts INTEGER, read INTEGER DEFAULT 0)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS dms_t ON dms(t, id)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS dms_f ON dms(f, id)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS friends(a TEXT, b TEXT, status TEXT, ts INTEGER, PRIMARY KEY(a,b))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS blocks(a TEXT, b TEXT, PRIMARY KEY(a,b))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY AUTOINCREMENT, f TEXT, target TEXT, kind TEXT, text TEXT, ts INTEGER, handled INTEGER DEFAULT 0)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY AUTOINCREMENT, sub TEXT, nick TEXT, anon INTEGER, type TEXT, text TEXT, votes INTEGER DEFAULT 0, answered INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0, ts INTEGER)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS qvotes(qid INTEGER, sub TEXT, PRIMARY KEY(qid, sub))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, sec INTEGER DEFAULT 0)`),
+  ]);
+  schemaReady = true;
+}
+
+async function getProfile(db, user, create = true) {
+  let p = await db.prepare('SELECT * FROM profiles WHERE sub=?').bind(user.sub).first();
+  if (!p && create) {
+    const nick = '修行者' + String(Math.floor(1000 + Math.random() * 9000));
+    await db.prepare('INSERT OR IGNORE INTO profiles(sub,email,nick,color,created) VALUES(?,?,?,?,?)').bind(user.sub, user.email, nick, Math.floor(Math.random() * 7), Date.now()).run();
+    p = await db.prepare('SELECT * FROM profiles WHERE sub=?').bind(user.sub).first();
+  }
+  return p;
+}
+const pubProfile = (p, gm) => p && ({ id: p.sub, nick: p.nick, bio: p.bio, status: p.status, video_url: p.video_url, video_title: p.video_title, color: p.color, total_min: Math.floor(p.total_sec / 60), days: p.days, gm: !!gm, created: p.created });
+const gmSubs = async db => (await db.prepare(`SELECT sub FROM profiles WHERE email IN (${GM_EMAILS.map(() => '?').join(',')})`).bind(...GM_EMAILS).all()).results.map(r => r.sub);
+
+// 起座：把這次打坐時間記進個人與當日總數
+async function creditSeat(db, seat, endMs) {
+  const sec = Math.max(0, Math.min(MAX_SIT_SEC, Math.floor((endMs - seat.since) / 1000)));
+  const day = twDay(endMs);
+  const stmts = [db.prepare('DELETE FROM seats WHERE mat=?').bind(seat.mat)];
+  if (sec >= 30) {
+    stmts.push(db.prepare(`UPDATE profiles SET total_sec=total_sec+?, days=days+(CASE WHEN last_day=? THEN 0 ELSE 1 END), last_day=? WHERE sub=?`).bind(sec, day, day, seat.sub));
+    stmts.push(db.prepare('INSERT INTO daily(day,sec) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET sec=sec+excluded.sec').bind(day, sec));
+  }
+  await db.batch(stmts);
+}
+async function sweepSeats(db) {
+  const stale = (await db.prepare('SELECT * FROM seats WHERE last_seen<?').bind(Date.now() - STALE_MS).all()).results;
+  for (const s of stale) await creditSeat(db, s, s.last_seen);
+}
+async function sysMsg(db, text) { await db.prepare(`INSERT INTO chat(sub,nick,text,ts,kind) VALUES('', '', ?, ?, 'sys')`).bind(text, Date.now()).run(); }
+async function flagCrisis(db, sub, where, text) {
+  await db.prepare(`INSERT INTO reports(f,target,kind,text,ts) VALUES(?,?,?,?,?)`).bind(sub, sub, 'crisis', where + '：' + text.slice(0, 300), Date.now()).run();
+}
+async function blockedEither(db, a, b) {
+  return !!(await db.prepare('SELECT 1 FROM blocks WHERE (a=? AND b=?) OR (a=? AND b=?)').bind(a, b, b, a).first());
+}
+function cleanText(v, n) { return String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, n); }
+function canTalk(p) { return p && !p.banned && !(p.muted_until > Date.now()); }
+const lastPost = new Map();
+function tooFast(sub, ms = 1500) { const t = Date.now(), l = lastPost.get(sub) || 0; if (t - l < ms) return true; lastPost.set(sub, t); return false; }
+
+async function hallApi(req, env, url, user) {
+  const db = env.HDB; if (!db) return json({ error: '資料庫尚未設定' }, 503);
+  await ensureSchema(db);
+  const p = url.pathname, m = req.method;
+  const body = m === 'POST' ? await req.json().catch(() => ({})) : {};
+  const gm = isGM(user);
+  const me = user ? await getProfile(db, user) : null;
+  if (me && me.banned && !gm) return json({ error: '此帳號已被停權' }, 403);
+  const needLogin = () => json({ error: '請先登入' }, 401);
+
+  // ---- 直播設定（公開）與問題 ----
+  if (p === '/api/live' && m === 'GET') {
+    const r = await db.prepare(`SELECT v FROM settings WHERE k='live'`).first();
+    return json(r ? JSON.parse(r.v) : null);
+  }
+  if (p === '/api/q' && m === 'GET') {
+    const rows = (await db.prepare(`SELECT id,nick,anon,type,text,votes,answered,ts FROM questions WHERE hidden=0 ORDER BY answered ASC, votes DESC, id DESC LIMIT 60`).all()).results;
+    let mine = [];
+    if (user) mine = (await db.prepare('SELECT qid FROM qvotes WHERE sub=?').bind(user.sub).all()).results.map(r => r.qid);
+    return json(rows.map(q => ({ ...q, nick: q.anon ? '匿名' : q.nick, voted: mine.includes(q.id) })));
+  }
+  if (p === '/api/q' && m === 'POST') {
+    if (!user) return needLogin();
+    const text = cleanText(body.text, 500); if (text.length < 4) return json({ error: '請多寫一點內容' }, 400);
+    if (tooFast(user.sub + ':q', 20000)) return json({ error: '送出太頻繁，請稍後再試' }, 429);
+    const type = body.type === '想聽的主題' ? '想聽的主題' : '疑難雜症';
+    await db.prepare('INSERT INTO questions(sub,nick,anon,type,text,ts) VALUES(?,?,?,?,?,?)').bind(user.sub, me.nick, body.anon ? 1 : 0, type, text, Date.now()).run();
+    const crisis = CRISIS_RE.test(text); if (crisis) await flagCrisis(db, user.sub, '問題表單', text);
+    return json({ ok: true, crisis });
+  }
+  if (p === '/api/q/vote' && m === 'POST') {
+    if (!user) return needLogin();
+    const id = body.id | 0;
+    const had = await db.prepare('SELECT 1 FROM qvotes WHERE qid=? AND sub=?').bind(id, user.sub).first();
+    if (had) await db.batch([db.prepare('DELETE FROM qvotes WHERE qid=? AND sub=?').bind(id, user.sub), db.prepare('UPDATE questions SET votes=MAX(0,votes-1) WHERE id=?').bind(id)]);
+    else await db.batch([db.prepare('INSERT INTO qvotes(qid,sub) VALUES(?,?)').bind(id, user.sub), db.prepare('UPDATE questions SET votes=votes+1 WHERE id=?').bind(id)]);
+    return json({ ok: true, voted: !had });
+  }
+
+  // ---- 個人頁 ----
+  if (p === '/api/u' && m === 'GET') {
+    const id = url.searchParams.get('id') || (user && user.sub);
+    if (!id) return needLogin();
+    const prof = await db.prepare('SELECT * FROM profiles WHERE sub=?').bind(id).first();
+    if (!prof || (prof.banned && !gm)) return json({ error: '找不到這位會員' }, 404);
+    const gms = await gmSubs(db);
+    const friends = (await db.prepare(`SELECT COUNT(*) c FROM friends WHERE (a=? OR b=?) AND status='ok'`).bind(id, id).first()).c;
+    let rel = null;
+    if (user && user.sub !== id) {
+      const f = await db.prepare('SELECT a,status FROM friends WHERE (a=? AND b=?) OR (a=? AND b=?)').bind(user.sub, id, id, user.sub).first();
+      rel = { friend: f ? (f.status === 'ok' ? 'ok' : (f.a === user.sub ? 'sent' : 'received')) : 'none', blocked: !!(await db.prepare('SELECT 1 FROM blocks WHERE a=? AND b=?').bind(user.sub, id).first()) };
+    }
+    return json({ ...pubProfile(prof, gms.includes(id)), friends, rel, mine: !!user && user.sub === id });
+  }
+  if (p === '/api/u' && m === 'POST') {
+    if (!user) return needLogin();
+    const nick = cleanText(body.nick, 16), bio = cleanText(body.bio, 600), status = cleanText(body.status, 40);
+    let vurl = cleanText(body.video_url, 300); if (vurl && !/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(vurl)) return json({ error: '影片連結目前只接受 YouTube' }, 400);
+    if (nick.length < 1) return json({ error: '請填暱稱' }, 400);
+    if (/gm|管理員|官方|victor/i.test(nick) && !gm) return json({ error: '這個暱稱保留給管理員' }, 400);
+    const color = Math.max(0, Math.min(6, body.color | 0));
+    await db.prepare('UPDATE profiles SET nick=?, bio=?, status=?, video_url=?, video_title=?, color=? WHERE sub=?').bind(nick, bio, status, vurl, cleanText(body.video_title, 120), color, user.sub).run();
+    const crisis = CRISIS_RE.test(bio + status); if (crisis) await flagCrisis(db, user.sub, '個人頁', bio + ' / ' + status);
+    return json({ ok: true, crisis });
+  }
+
+  // ---- 好友 / 封鎖 / 檢舉 ----
+  if (p === '/api/friends' && m === 'GET') {
+    if (!user) return needLogin();
+    const rows = (await db.prepare(`SELECT f.a,f.b,f.status, p.sub, p.nick, p.status pst, p.color FROM friends f JOIN profiles p ON p.sub = (CASE WHEN f.a=? THEN f.b ELSE f.a END) WHERE f.a=? OR f.b=?`).bind(user.sub, user.sub, user.sub).all()).results;
+    return json(rows.map(r => ({ id: r.sub, nick: r.nick, status: r.pst, color: r.color, rel: r.status === 'ok' ? 'ok' : (r.a === user.sub ? 'sent' : 'received') })));
+  }
+  if (p === '/api/friends' && m === 'POST') {
+    if (!user) return needLogin();
+    const to = String(body.id || ''), act = body.act;
+    if (!to || to === user.sub) return json({ error: '無效' }, 400);
+    if (act === 'add') {
+      if (await blockedEither(db, user.sub, to)) return json({ error: '無法加這位為好友' }, 403);
+      const rev = await db.prepare('SELECT status FROM friends WHERE a=? AND b=?').bind(to, user.sub).first();
+      if (rev) await db.prepare(`UPDATE friends SET status='ok' WHERE a=? AND b=?`).bind(to, user.sub).run();
+      else await db.prepare(`INSERT OR IGNORE INTO friends(a,b,status,ts) VALUES(?,?,'pending',?)`).bind(user.sub, to, Date.now()).run();
+      return json({ ok: true, rel: rev ? 'ok' : 'sent' });
+    }
+    if (act === 'accept') { await db.prepare(`UPDATE friends SET status='ok' WHERE a=? AND b=?`).bind(to, user.sub).run(); return json({ ok: true, rel: 'ok' }); }
+    if (act === 'remove') { await db.prepare('DELETE FROM friends WHERE (a=? AND b=?) OR (a=? AND b=?)').bind(user.sub, to, to, user.sub).run(); return json({ ok: true, rel: 'none' }); }
+    if (act === 'block') { await db.batch([db.prepare('INSERT OR IGNORE INTO blocks(a,b) VALUES(?,?)').bind(user.sub, to), db.prepare('DELETE FROM friends WHERE (a=? AND b=?) OR (a=? AND b=?)').bind(user.sub, to, to, user.sub)]); return json({ ok: true }); }
+    if (act === 'unblock') { await db.prepare('DELETE FROM blocks WHERE a=? AND b=?').bind(user.sub, to).run(); return json({ ok: true }); }
+    return json({ error: '無效' }, 400);
+  }
+  if (p === '/api/report' && m === 'POST') {
+    if (!user) return needLogin();
+    if (tooFast(user.sub + ':r', 10000)) return json({ error: '請稍後再試' }, 429);
+    await db.prepare('INSERT INTO reports(f,target,kind,text,ts) VALUES(?,?,?,?,?)').bind(user.sub, String(body.id || ''), 'report', cleanText(body.reason, 500), Date.now()).run();
+    return json({ ok: true });
+  }
+
+  // ---- 私訊 ----
+  if (p === '/api/dm' && m === 'GET') {
+    if (!user) return needLogin();
+    const w = url.searchParams.get('with');
+    if (w) {
+      const rows = (await db.prepare('SELECT id,f,t,text,ts FROM dms WHERE (f=? AND t=?) OR (f=? AND t=?) ORDER BY id DESC LIMIT 80').bind(user.sub, w, w, user.sub).all()).results.reverse();
+      await db.prepare('UPDATE dms SET read=1 WHERE t=? AND f=? AND read=0').bind(user.sub, w).run();
+      return json(rows);
+    }
+    const rows = (await db.prepare(`SELECT CASE WHEN d.f=? THEN d.t ELSE d.f END other, MAX(d.id) last, SUM(CASE WHEN d.t=? AND d.read=0 THEN 1 ELSE 0 END) unread FROM dms d WHERE d.f=? OR d.t=? GROUP BY other ORDER BY last DESC LIMIT 50`).bind(user.sub, user.sub, user.sub, user.sub).all()).results;
+    const out = [];
+    for (const r of rows) {
+      const o = await db.prepare('SELECT nick,color FROM profiles WHERE sub=?').bind(r.other).first();
+      const l = await db.prepare('SELECT text,ts,f FROM dms WHERE id=?').bind(r.last).first();
+      const fr = await db.prepare(`SELECT 1 FROM friends WHERE ((a=? AND b=?) OR (a=? AND b=?)) AND status='ok'`).bind(user.sub, r.other, r.other, user.sub).first();
+      out.push({ id: r.other, nick: o ? o.nick : '（已離開）', color: o ? o.color : 0, last: l && l.text, ts: l && l.ts, unread: r.unread, friend: !!fr });
+    }
+    return json(out);
+  }
+  if (p === '/api/dm' && m === 'POST') {
+    if (!user) return needLogin();
+    if (!canTalk(me) && !gm) return json({ error: '你目前被暫停發言' }, 403);
+    const to = String(body.to || ''), text = cleanText(body.text, 500);
+    if (!to || to === user.sub || !text) return json({ error: '無效' }, 400);
+    if (tooFast(user.sub + ':dm')) return json({ error: '傳太快了，請稍等' }, 429);
+    const target = await db.prepare('SELECT banned FROM profiles WHERE sub=?').bind(to).first();
+    if (!target || target.banned) return json({ error: '找不到這位會員' }, 404);
+    if (await blockedEither(db, user.sub, to)) return json({ error: '無法傳訊給這位會員' }, 403);
+    const r = await db.prepare('INSERT INTO dms(f,t,text,ts) VALUES(?,?,?,?)').bind(user.sub, to, text, Date.now()).run();
+    const crisis = CRISIS_RE.test(text); if (crisis) await flagCrisis(db, user.sub, '私訊', text);
+    return json({ ok: true, id: r.meta.last_row_id, crisis });
+  }
+
+  // ---- 共修堂 ----
+  if (p === '/api/hall/poll' && m === 'GET') {
+    await sweepSeats(db);
+    if (user) await db.prepare('UPDATE seats SET last_seen=? WHERE sub=?').bind(Date.now(), user.sub).run();
+    const gms = await gmSubs(db);
+    const seats = (await db.prepare('SELECT s.mat,s.sub,s.since,p.nick,p.status,p.color FROM seats s JOIN profiles p ON p.sub=s.sub').all()).results
+      .map(s => ({ mat: s.mat, id: s.sub, since: s.since, nick: s.nick, status: s.status, color: s.color, gm: gms.includes(s.sub) }));
+    const c = Math.max(0, parseInt(url.searchParams.get('c') || '0', 10));
+    let chat = c
+      ? (await db.prepare('SELECT id,sub,nick,text,ts,kind FROM chat WHERE id>? AND deleted=0 ORDER BY id ASC LIMIT 100').bind(c).all()).results
+      : (await db.prepare('SELECT id,sub,nick,text,ts,kind FROM chat WHERE deleted=0 ORDER BY id DESC LIMIT 60').all()).results.reverse();
+    let hidden = [];
+    if (user) hidden = (await db.prepare('SELECT b FROM blocks WHERE a=?').bind(user.sub).all()).results.map(r => r.b);
+    chat = chat.filter(x => !hidden.includes(x.sub)).map(x => ({ ...x, gm: gms.includes(x.sub) }));
+    const del = c ? (await db.prepare('SELECT id FROM chat WHERE deleted=1 AND id>? ').bind(Math.max(0, c - 200)).all()).results.map(r => r.id) : [];
+    const today = (await db.prepare('SELECT sec FROM daily WHERE day=?').bind(twDay()).first()) || { sec: 0 };
+    const live = seats.reduce((a, s) => a + Math.min(MAX_SIT_SEC, (Date.now() - s.since) / 1000), 0);
+    let unread = 0;
+    if (user) unread = (await db.prepare('SELECT COUNT(*) c FROM dms WHERE t=? AND read=0').bind(user.sub).first()).c;
+    return json({ seats, chat, deleted: del, today_min: Math.floor((today.sec + live) / 60), unread, me: me ? { id: me.sub, nick: me.nick, status: me.status, color: me.color, muted: me.muted_until > Date.now() } : null, gm });
+  }
+  if (p === '/api/hall/sit' && m === 'POST') {
+    if (!user) return needLogin();
+    const mat = body.mat | 0; if (mat < 0 || mat >= MATS) return json({ error: '無效的坐墊' }, 400);
+    await sweepSeats(db);
+    const taken = await db.prepare('SELECT sub FROM seats WHERE mat=?').bind(mat).first();
+    if (taken && taken.sub !== user.sub) return json({ error: '這個坐墊有人了' }, 409);
+    const cur = await db.prepare('SELECT * FROM seats WHERE sub=?').bind(user.sub).first();
+    if (cur) { await db.prepare('UPDATE seats SET mat=? WHERE sub=?').bind(mat, user.sub).run(); return json({ ok: true }); }
+    await db.prepare('INSERT INTO seats(mat,sub,since,last_seen) VALUES(?,?,?,?)').bind(mat, user.sub, Date.now(), Date.now()).run();
+    await sysMsg(db, '🪷 ' + me.nick + ' 入座，開始共修');
+    return json({ ok: true });
+  }
+  if (p === '/api/hall/stand' && m === 'POST') {
+    if (!user) return needLogin();
+    const cur = await db.prepare('SELECT * FROM seats WHERE sub=?').bind(user.sub).first();
+    if (cur) { await creditSeat(db, cur, Date.now()); const mins = Math.floor(Math.min(MAX_SIT_SEC, (Date.now() - cur.since) / 1000) / 60); if (mins >= 1) await sysMsg(db, '🙏 ' + me.nick + ' 起座，這次共修了 ' + mins + ' 分鐘'); }
+    return json({ ok: true });
+  }
+  if (p === '/api/hall/status' && m === 'POST') {
+    if (!user) return needLogin();
+    const status = cleanText(body.status, 40);
+    await db.prepare('UPDATE profiles SET status=? WHERE sub=?').bind(status, user.sub).run();
+    const crisis = CRISIS_RE.test(status); if (crisis) await flagCrisis(db, user.sub, '狀態列', status);
+    return json({ ok: true, crisis });
+  }
+  if (p === '/api/hall/chat' && m === 'POST') {
+    if (!user) return needLogin();
+    if (!canTalk(me) && !gm) return json({ error: '你目前被暫停發言' }, 403);
+    const text = cleanText(body.text, 300); if (!text) return json({ error: '空白訊息' }, 400);
+    if (tooFast(user.sub + ':c')) return json({ error: '發言太快了，請稍等' }, 429);
+    await db.prepare('INSERT INTO chat(sub,nick,text,ts) VALUES(?,?,?,?)').bind(user.sub, me.nick, text, Date.now()).run();
+    const crisis = CRISIS_RE.test(text); if (crisis) await flagCrisis(db, user.sub, '世界頻道', text);
+    return json({ ok: true, crisis });
+  }
+
+  // ---- GM 管理 ----
+  if (p.startsWith('/api/gm/') && !gm) return json({ error: '沒有權限' }, 403);
+  if (p === '/api/gm/live' && m === 'POST') {
+    const v = {
+      enabled: body.enabled !== false, weekday: Math.max(0, Math.min(6, body.weekday | 0)),
+      time: /^\d{2}:\d{2}$/.test(body.time || '') ? body.time : '20:30', duration: Math.max(15, Math.min(240, body.duration | 0 || 60)),
+      meet: /^https:\/\/meet\.google\.com\/[\w-]+/.test(body.meet || '') ? body.meet.trim() : '',
+      topic: cleanText(body.topic, 80), note: cleanText(body.note, 300), skip: /^\d{4}-\d{2}-\d{2}$/.test(body.skip || '') ? body.skip : '',
+    };
+    await db.prepare(`INSERT INTO settings(k,v) VALUES('live',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`).bind(JSON.stringify(v)).run();
+    return json(v);
+  }
+  if (p === '/api/gm/q' && m === 'GET') return json((await db.prepare('SELECT * FROM questions ORDER BY answered ASC, votes DESC, id DESC LIMIT 200').all()).results);
+  if (p === '/api/gm/q' && m === 'POST') {
+    const id = body.id | 0;
+    if (body.act === 'answered') await db.prepare('UPDATE questions SET answered=? WHERE id=?').bind(body.v ? Date.now() : 0, id).run();
+    if (body.act === 'hide') await db.prepare('UPDATE questions SET hidden=? WHERE id=?').bind(body.v ? 1 : 0, id).run();
+    if (body.act === 'delete') await db.batch([db.prepare('DELETE FROM questions WHERE id=?').bind(id), db.prepare('DELETE FROM qvotes WHERE qid=?').bind(id)]);
+    return json({ ok: true });
+  }
+  if (p === '/api/gm/reports' && m === 'GET') {
+    const rows = (await db.prepare('SELECT r.*, pf.nick fnick, pt.nick tnick, pt.email temail FROM reports r LEFT JOIN profiles pf ON pf.sub=r.f LEFT JOIN profiles pt ON pt.sub=r.target ORDER BY r.handled ASC, r.id DESC LIMIT 200').all()).results;
+    return json(rows);
+  }
+  if (p === '/api/gm/reports' && m === 'POST') { await db.prepare('UPDATE reports SET handled=1 WHERE id=?').bind(body.id | 0).run(); return json({ ok: true }); }
+  if (p === '/api/gm/chat' && m === 'POST') { await db.prepare('UPDATE chat SET deleted=1 WHERE id=?').bind(body.id | 0).run(); return json({ ok: true }); }
+  if (p === '/api/gm/member' && m === 'POST') {
+    const id = String(body.id || '');
+    if (body.act === 'mute') await db.prepare('UPDATE profiles SET muted_until=? WHERE sub=?').bind(Date.now() + Math.max(1, body.hours | 0 || 24) * 3600e3, id).run();
+    if (body.act === 'unmute') await db.prepare('UPDATE profiles SET muted_until=0 WHERE sub=?').bind(id).run();
+    if (body.act === 'ban') await db.batch([db.prepare('UPDATE profiles SET banned=1 WHERE sub=?').bind(id), db.prepare('DELETE FROM seats WHERE sub=?').bind(id)]);
+    if (body.act === 'unban') await db.prepare('UPDATE profiles SET banned=0 WHERE sub=?').bind(id).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/gm/members' && m === 'GET') {
+    return json((await db.prepare('SELECT sub,email,nick,status,total_sec,days,created,muted_until,banned FROM profiles ORDER BY created DESC LIMIT 500').all()).results);
+  }
+  return null;
+}
+
 async function api(req, env, url) {
   const p = url.pathname, m = req.method;
   if (!env.DB) return json({ error: '資料庫尚未設定' }, 503);
@@ -133,7 +426,15 @@ async function api(req, env, url) {
     return json({ ok: true }, 200, { 'Set-Cookie': 'vo_sess=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
   }
   const user = await currentUser(req, env);
-  if (p === '/api/me') return json({ user, gm: isGM(user) });
+  if (p === '/api/me') {
+    let prof = null;
+    if (user && env.HDB) { try { await ensureSchema(env.HDB); prof = await getProfile(env.HDB, user); } catch (e) {} }
+    return json({ user: user && { id: user.sub, email: user.email, name: prof ? prof.nick : user.name, picture: user.picture }, gm: isGM(user), nick: prof && prof.nick });
+  }
+  if (/^\/api\/(live|q|q\/vote|u|friends|report|dm|hall\/\w+|gm\/(live|q|reports|chat|member|members))$/.test(p)) {
+    const h = await hallApi(req, env, url, user);
+    if (h) return h;
+  }
 
   if (p.startsWith('/api/gm/')) {
     if (!isGM(user)) return json({ error: '沒有權限' }, 403);
@@ -169,10 +470,25 @@ async function api(req, env, url) {
   return json({ error: 'not found' }, 404);
 }
 
+// 共修堂背景（解脫園寺大殿，取自 LULO 1，第一次讀取後存進 KV）
+const HALL_BG_SRC = ['https://lulo1.pages.dev/assets/jietuo/vimokkha_hall.e25a42573e69.webp', 'https://lulo3new.netlify.app/assets/jietuo/vimokkha_hall.e25a42573e69.webp'];
+async function hallBg(env) {
+  let buf = env.DB ? await env.DB.get('asset:hallbg', 'arrayBuffer') : null;
+  if (!buf) {
+    for (const u of HALL_BG_SRC) {
+      try { const r = await fetch(u); if (r.ok && (r.headers.get('content-type') || '').includes('image')) { buf = await r.arrayBuffer(); break; } } catch (e) {}
+    }
+    if (buf && env.DB) await env.DB.put('asset:hallbg', buf);
+  }
+  if (!buf) return new Response('not found', { status: 404 });
+  return new Response(buf, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=604800' } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/feed') return feed(request, ctx);
+    if (url.pathname === '/hall-bg.webp') return hallBg(env);
     if (url.pathname.startsWith('/api/')) {
       try { return await api(request, env, url); } catch (e) { return json({ error: '伺服器錯誤' }, 500); }
     }

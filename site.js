@@ -114,3 +114,57 @@ if (newsBox) {
     newsBox.hidden = false;
   }).catch(()=>{});
 }
+
+// ---------- 首頁：每週直播 + 問題 ----------
+const liveCard = document.getElementById('live-card');
+if (liveCard) {
+  const WD = ['日','一','二','三','四','五','六'];
+  // 以台灣時間計算下一場
+  function nextSession(L){
+    const [hh, mm] = L.time.split(':').map(Number); const now = Date.now();
+    const tw = new Date(now + 8*3600e3);
+    for (let k = -1; k < 15; k++) {
+      const d = new Date(Date.UTC(tw.getUTCFullYear(), tw.getUTCMonth(), tw.getUTCDate() + k, hh, mm) - 8*3600e3);
+      const dayTw = new Date(d.getTime() + 8*3600e3);
+      if (dayTw.getUTCDay() !== L.weekday) continue;
+      if (L.skip && dayTw.toISOString().slice(0,10) === L.skip) continue;
+      if (d.getTime() + L.duration*60e3 > now) return d;
+    }
+    return null;
+  }
+  function renderLive(L){
+    if (!L || !L.enabled) { document.getElementById('live').hidden = true; return; }
+    const d = nextSession(L); const now = Date.now();
+    const on = d && d.getTime() <= now;
+    const fmt = d ? d.toLocaleString('zh-TW', {timeZone:'Asia/Taipei', month:'numeric', day:'numeric', weekday:'short', hour:'2-digit', minute:'2-digit', hour12:false}) : '';
+    let cd = '';
+    if (d && !on) { const s = Math.floor((d.getTime() - now)/1000); cd = '<div class="cd"><div><b>' + Math.floor(s/86400) + '</b>天</div><div><b>' + Math.floor(s/3600)%24 + '</b>小時</div><div><b>' + Math.floor(s/60)%60 + '</b>分</div></div>'; }
+    liveCard.innerHTML = '<div style="opacity:.88">📅 每週' + WD[L.weekday] + ' ' + esc(L.time) + '（台灣時間）・約 ' + L.duration + ' 分鐘・Google Meet</div>' +
+      '<div class="big">' + (on ? '🔴 正在進行中' : '下一場：' + esc(fmt)) + '</div>' + cd +
+      (L.topic ? '<div>本週主題：' + esc(L.topic) + '</div>' : '') + (L.note ? '<div class="small" style="color:#e8eef6;margin-top:4px">' + esc(L.note) + '</div>' : '') +
+      (L.meet ? '<div style="margin-top:14px"><a class="btn" href="' + esc(L.meet) + '" target="_blank" rel="noopener">🔗 加入 Google Meet</a></div>' : '');
+  }
+  let LIVE = null;
+  fetch('/api/live').then(r => r.ok ? r.json() : null).then(L => { LIVE = L; renderLive(L); setInterval(() => renderLive(LIVE), 30000); }).catch(() => renderLive(null));
+
+  const qList = document.getElementById('q-list');
+  async function loadQ(){
+    const list = await fetch('/api/q').then(r => r.ok ? r.json() : []).catch(() => []);
+    qList.innerHTML = list.length ? list.map(q => '<div class="qitem' + (q.answered ? ' done' : '') + '"><button class="qv' + (q.voted ? ' on' : '') + '" data-id="' + q.id + '" title="我也想知道">🙏<br>' + q.votes + '</button><div><span class="ntype">' + esc(q.type) + '</span> ' + esc(q.text) + '<div class="small">' + esc(q.nick) + '・' + new Date(q.ts).toLocaleDateString('zh-TW') + '</div></div>' + (q.answered ? '<span class="qdone">✓ 已在直播回答</span>' : '') + '</div>').join('') : '<p class="small">還沒有問題，來當第一個提問的人吧。</p>';
+    qList.querySelectorAll('.qv').forEach(b => b.onclick = async () => {
+      if (!ME || !ME.user) { if (confirm('按 🙏 需要先登入，要前往登入頁嗎？')) location.href = '/login'; return; }
+      await fetch('/api/q/vote', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:+b.dataset.id})}); loadQ();
+    });
+  }
+  loadQ();
+  const qf = document.getElementById('q-form'), qm = document.getElementById('q-msg');
+  qf.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!ME || !ME.user) { qm.innerHTML = '請先 <a href="/login">登入</a> 再送出問題（可以選匿名顯示）。'; return; }
+    const r = await fetch('/api/q', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({type: qf.elements.type.value, text: qf.elements.text.value, anon: qf.elements.anon.checked})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { qm.textContent = j.error || '送出失敗'; return; }
+    qf.elements.text.value = ''; qm.textContent = '已送出，謝謝你 🙏'; loadQ();
+    if (j.crisis) alert('謝謝你願意寫下來。如果你此刻很難受，請撥安心專線 1925（24 小時）或生命線 1995；有立即危險請撥 119。也可以到「此刻很難受」留言給 Victor。');
+  });
+}
