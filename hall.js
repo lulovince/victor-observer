@@ -350,6 +350,12 @@ $('#al-vol').addEventListener('input', () => { localStorage.setItem('vo_vol', $(
 $('#al-vol').addEventListener('change', () => playSound((PT && PT.alarm && PT.alarm.sound) || $('#al-sound').value));
 $('#al-unlock').onclick = () => { playSound((PT && PT.alarm && PT.alarm.sound) || 'qing'); toast('鈴聲已啟用'); };
 $('#h-alarm').onclick = () => showTab('al');
+// 迴向文、早晚課
+const mm = document.getElementById('h-meritm'), cm = document.getElementById('h-chantm'), cf = document.getElementById('chant-frame');
+$('#h-merit').onclick = () => { mm.style.display = 'flex'; mm.querySelector('.hcard').scrollTop = 0; };
+mm.addEventListener('click', e => { if (e.target === mm || e.target.closest('.close')) { e.preventDefault(); mm.style.display = 'none'; } });
+$('#h-chant').onclick = () => { cf.src = 'https://www.youtube-nocookie.com/embed/pvRi_herFI8'; cm.style.display = 'flex'; };
+cm.addEventListener('click', e => { if (e.target === cm || e.target.closest('.close')) { e.preventDefault(); cm.style.display = 'none'; cf.src = 'about:blank'; } });
 $('#al-form').addEventListener('submit', async e => {
   e.preventDefault(); if (!S.me) return needLogin();
   let at; const tv = $('#al-time').value;

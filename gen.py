@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '5'
+VER = '6'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -324,7 +324,7 @@ def build():
 <div id="hall" class="hall">
   <div class="hstage">
     <canvas id="hcv" width="1296" height="816" aria-label="解脫園寺共修堂"></canvas>
-    <div class="hhud"><span class="hpill">🪷 線上共修堂・解脫園寺</span><span class="hpill">🧘 此刻 <b id="h-count">0</b> 人共修</span><span class="hpill">今日共修 <b id="h-today">0</b> 分鐘</span><a class="hpill alpill" id="h-alarm" hidden></a></div>
+    <div class="hhud"><span class="hpill">🪷 線上共修堂・解脫園寺</span><span class="hpill">🧘 此刻 <b id="h-count">0</b> 人共修</span><span class="hpill">今日共修 <b id="h-today">0</b> 分鐘</span><a class="hpill alpill" id="h-merit">🙏 迴向文</a><a class="hpill alpill" id="h-chant">📿 早晚課</a><a class="hpill alpill" id="h-alarm" hidden></a></div>
     <div class="sitbar" id="sitbar"><span>讀取中…</span></div>
   </div>
   <div class="hside">
@@ -366,6 +366,21 @@ def build():
     <p class="small">你也可以到 <a href="/now">此刻很難受</a> 留言給 Victor。這個視窗只有你看得到。</p>
     <button class="hbtn close">我知道了</button>
   </div></div>
+  <div class="hmodal" id="h-meritm"><div class="hcard dark merit"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#ffd84d;font-size:17px">🙏 滴水功德回向文</b><a href="#" class="close" style="color:#ffe9a8">✕</a></div>
+<p class="small" style="margin:6px 0 10px;color:#e9d3a8">先念十二遍 na mie dei（大地媽媽）</p>
+<p>我從生生世世直到今生此刻，所累積的一切功德，無論持戒、修行、佈施、聞法，現在彙集一處，供養一切佛陀、獨覺佛、法與聖僧，供養四雙八輩聖者、諸菩薩與護法龍天。</p>
+<p>供養隆波帕默尊者與教導正法的聖者老師們。特別供養我的師父，祈願師父法體安康、長久住世，為世間的利益繼續引導眾生。</p>
+<p>願將功德回向給守護佛法的天神與人們，回向給生生世世的父母、師長、親友，以及所有幫助過我的人。</p>
+<p>祈請大地媽媽，將我過去生飄散在外的功德帶回給我，作為修行的資本，讓我在世間與法上都能繼續進步。若過去的不善業讓我偏離正見，願這些功德幫助我做出正確的決定，不離開通往道果與涅槃的正道。</p>
+<p>對於我曾以身口意傷害過的眾生，我真心懺悔，請接受我的懺悔，並分享我的善行。對於傷害過我的人，我也寬恕他們。願我們彼此原諒，不再結怨，我的每一份功德，你們都有份。</p>
+<p>願功德回向給四惡道的眾生，願他們隨喜，得到與我同等的快樂。祈請大地媽媽將功德轉告我已往生的親人，願他們離苦得樂。願三界六道一切眾生都能分享這份功德，受苦的遠離痛苦，快樂的更加快樂。</p>
+<p>願我平安、平靜、健康，善自珍重。願一切眾生遠離傷害與仇恨，幸福吉祥，直至涅槃。</p>
+<p>在輪迴結束之前，願我生生世世都生在有佛法的地方，值遇善知識。願我與一切眾生早日照見身心的實相。</p>
+<p style="text-align:center;font-weight:700;color:#ffd84d">Sàdhu！Sàdhu！Sàdhu！</p>
+<button class="hbtn close" style="margin-top:8px;width:100%">合十 🙏</button></div></div>
+  <div class="hmodal" id="h-chantm"><div class="hcard dark" style="max-width:720px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:#ffd84d;font-size:17px">📿 南傳早晚課</b><a href="#" class="close" style="color:#ffe9a8">✕</a></div>
+<div style="position:relative;padding-top:56.25%;border-radius:10px;overflow:hidden;background:#000"><iframe id="chant-frame" title="南傳早晚課" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>
+<p class="small" style="margin:8px 0 0;color:#e9d3a8">可以留在共修堂跟著念誦。影片來源：台灣四念處學會・<a href="https://www.youtube.com/watch?v=pvRi_herFI8" target="_blank" rel="noopener">在 YouTube 開啟 ↗</a></p></div></div>
   <div class="hmodal" id="h-ring"><div class="hcard dark" style="text-align:center">
     <div class="ringbell">🔔</div>
     <h3 style="color:#ffd84d;margin:6px 0">時間到了</h3>
