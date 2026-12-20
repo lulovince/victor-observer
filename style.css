@@ -252,3 +252,36 @@ label.chk input{width:auto}
 @keyframes ring{0%,100%{transform:rotate(0)}15%{transform:rotate(14deg)}30%{transform:rotate(-12deg)}45%{transform:rotate(8deg)}60%{transform:rotate(-5deg)}75%{transform:rotate(2deg)}}
 #al-form{display:block}
 #p-al [hidden]{display:none!important}
+
+/* 修行日記 */
+.jmodal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:72;padding:14px}
+.jcard{background:var(--card,#fffdf8);border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.jhead{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-bottom:8px}
+.jx{text-decoration:none;color:var(--soft);font-size:20px}
+.jpriv{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;background:#f7efe3;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.jpriv label{display:flex;gap:4px;align-items:center;cursor:pointer}
+.jform{display:block}
+.jrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.jrow label,.jlab{font-size:14px;color:var(--soft)}
+.jrow input[type=date],.jrow input[type=number]{font:inherit;font-size:15px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.jrow input[type=number]{width:80px}
+.jlab{display:block;margin-top:6px}
+.jlab textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;resize:vertical;color:var(--ink)}
+.jtag{background:#d8a24a;color:#1a0f06;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700}
+.jmsg{font-size:13px;color:#2f7a4f}.jmsg.err{color:#b3261e}
+.jcrisis{background:#fdf0ef;border-left:4px solid #b3261e;padding:8px 10px;border-radius:8px;font-size:14px;margin:8px 0}
+.jstats{display:flex;gap:8px;margin:12px 0 6px;text-align:center}
+.jstats div{flex:1;background:#f7efe3;border-radius:10px;padding:6px 0;font-size:12px;color:var(--soft)}
+.jstats b{display:block;font-size:20px;color:var(--ink)}
+.jlist{margin-top:6px}
+.jent{border-bottom:1px solid var(--line);padding:9px 4px}
+.jent.mine{cursor:pointer}.jent.mine:hover{background:#faf4ea}.jent.on{background:#fff4dc}
+.jdate{font-weight:700;font-size:14px;display:flex;justify-content:space-between}
+.jmin{font-weight:400;color:var(--soft)}
+.jnote{white-space:pre-wrap;font-size:14px;margin-top:3px;color:var(--ink)}
+.uava.click{cursor:pointer}
+.jcard input[type=radio]{width:auto;margin:0;padding:0}
+.jrow label{display:flex;flex-direction:row;align-items:center;gap:6px}
+.jrow input[type=date]{width:auto}
+.jlab textarea{min-height:110px}
+@media (max-width:700px){.sitbar{position:static;transform:none;margin:6px auto 0;max-width:100%;border-radius:12px}}

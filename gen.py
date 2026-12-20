@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '4'
+VER = '5'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -376,7 +376,7 @@ def build():
   </div></div>
   <div id="h-toast" class="toast"></div>
 </div>
-''', '/hall', extra_js=f'<script src="/hall.js?v={VER}" defer></script>')
+''', '/hall', extra_js=f'<script src="/journal.js?v={VER}" defer></script><script src="/hall.js?v={VER}" defer></script>')
 
     page('/u', '會員個人頁', '線上共修堂的會員個人頁', '''
 <section><div class="wrap narrow">
@@ -384,7 +384,7 @@ def build():
   <div id="uedit" hidden></div>
   <div id="toast" class="toast"></div>
 </div></section>
-''', '/hall', extra_js=f'<script src="/u.js?v={VER}" defer></script>', noindex=True)
+''', '/hall', extra_js=f'<script src="/journal.js?v={VER}" defer></script><script src="/u.js?v={VER}" defer></script>', noindex=True)
 
     page('/login', '登入', '登入 Victor 網站帳號', '''
 <section><div class="wrap narrow" style="text-align:center">
@@ -455,7 +455,7 @@ def build():
   <h3>留言與申請表單</h3>
   <p>你在「此刻很難受」或「一對一修行交流」填寫的內容，會存放在網站的資料庫，只有網站管理者（Victor）看得到，並透過 FormSubmit 服務轉寄到 lulofriend@gmail.com。你可以不留真實姓名。</p>
   <h3>帳號登入</h3>
-  <p>登入是選擇性的，使用網站的任何求助與閱讀功能都不需要登入。若你使用 Google 帳號登入，我們只會取得你的名字、Email 與大頭貼，用來辨識帳號與記錄登入時間；在共修堂只會顯示你自己設定的暱稱。這些資料不會用於行銷，也不會提供給第三方。</p>\n  <h3>共修堂、聊天與私訊</h3>\n  <p>你在共修堂的狀態、世界頻道訊息、私訊、個人頁與提問，會存放在網站資料庫。為了保護大家的安全，管理者可以刪除違規訊息、處理檢舉；當訊息中出現可能有自身安全危險的字詞時，系統會提醒你求助專線，並通知管理者關心。</p>
+  <p>登入是選擇性的，使用網站的任何求助與閱讀功能都不需要登入。若你使用 Google 帳號登入，我們只會取得你的名字、Email 與大頭貼，用來辨識帳號與記錄登入時間；在共修堂只會顯示你自己設定的暱稱。這些資料不會用於行銷，也不會提供給第三方。</p>\n  <h3>共修堂、聊天與私訊</h3>\n  <p>你在共修堂的狀態、世界頻道訊息、私訊、個人頁與提問，會存放在網站資料庫。為了保護大家的安全，管理者可以刪除違規訊息、處理檢舉；當訊息中出現可能有自身安全危險的字詞時，系統會提醒你求助專線，並通知管理者關心。</p>\n  <h3>修行日記</h3>\n  <p>修行日記預設只有你自己看得到，網站不會把它顯示給其他會員，管理面板也看不到；即使私人日記裡出現可能有安全危險的字詞，系統也只會在你自己的畫面提醒求助專線，不會通知管理者。若你把日記設為公開，其他會員點你的人物或個人頁就能閱讀，這時若出現危險字詞，會和聊天一樣通知管理者關心。你可以隨時改回只有自己、或刪除任何一天的日記。</p>
   <h3>Cookie</h3>
   <p>登入後，網站會設定一個登入用的 Cookie，讓你不用每頁重新登入。網站沒有使用廣告或追蹤 Cookie。</p>
   <h3>外部內容</h3>

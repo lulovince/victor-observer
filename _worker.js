@@ -150,6 +150,9 @@ async function ensureSchema(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS party_members(sub TEXT PRIMARY KEY, party INTEGER, joined INTEGER, ack_ver INTEGER DEFAULT 0)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS pm_party ON party_members(party)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS party_invites(party INTEGER, f TEXT, t TEXT, ts INTEGER, PRIMARY KEY(party, t))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS user_daily(sub TEXT, day TEXT, sec INTEGER DEFAULT 0, PRIMARY KEY(sub, day))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS journal(sub TEXT, day TEXT, minutes INTEGER DEFAULT 0, note TEXT DEFAULT '', updated INTEGER, PRIMARY KEY(sub, day))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS journal_prefs(sub TEXT PRIMARY KEY, public INTEGER DEFAULT 0)`),
   ]);
   schemaReady = true;
 }
@@ -174,6 +177,7 @@ async function creditSeat(db, seat, endMs) {
   if (sec >= 30) {
     stmts.push(db.prepare(`UPDATE profiles SET total_sec=total_sec+?, days=days+(CASE WHEN last_day=? THEN 0 ELSE 1 END), last_day=? WHERE sub=?`).bind(sec, day, day, seat.sub));
     stmts.push(db.prepare('INSERT INTO daily(day,sec) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET sec=sec+excluded.sec').bind(day, sec));
+    stmts.push(db.prepare('INSERT INTO user_daily(sub,day,sec) VALUES(?,?,?) ON CONFLICT(sub,day) DO UPDATE SET sec=sec+excluded.sec').bind(seat.sub, day, sec));
   }
   await db.batch(stmts);
 }
@@ -409,6 +413,45 @@ async function hallApi(req, env, url, user, ctx) {
     const crisis = CRISIS_RE.test(text); if (crisis) await flagCrisis(db, user.sub, '世界頻道', text);
     return json({ ok: true, crisis });
   }
+  // ---- 修行日記 ----
+  if (p === '/api/journal' && m === 'GET') {
+    const id = url.searchParams.get('id') || (user && user.sub);
+    if (!id) return needLogin();
+    const prof = await db.prepare('SELECT nick, banned FROM profiles WHERE sub=?').bind(id).first();
+    if (!prof || (prof.banned && !gm)) return json({ error: '找不到這位會員' }, 404);
+    const mine = !!user && user.sub === id;
+    const pub = !!((await db.prepare('SELECT public FROM journal_prefs WHERE sub=?').bind(id).first()) || {}).public;
+    if (!mine && (!pub || (user && await blockedEither(db, user.sub, id)))) return json({ mine, public: false, nick: prof.nick, private: true, entries: [] });
+    const entries = (await db.prepare('SELECT day, minutes, note, updated FROM journal WHERE sub=? ORDER BY day DESC LIMIT 120').bind(id).all()).results;
+    const out = { mine, public: pub, nick: prof.nick, today: twDay(), entries };
+    if (mine) {
+      const online = {};
+      (await db.prepare('SELECT day, sec FROM user_daily WHERE sub=? ORDER BY day DESC LIMIT 120').bind(id).all()).results.forEach(r => online[r.day] = r.sec);
+      const seat = await db.prepare('SELECT since FROM seats WHERE sub=?').bind(id).first();
+      if (seat) online[twDay()] = (online[twDay()] || 0) + Math.min(MAX_SIT_SEC, Math.floor((Date.now() - seat.since) / 1000));
+      out.online = Object.fromEntries(Object.entries(online).map(([d, sec]) => [d, Math.floor(sec / 60)]));
+    }
+    return json(out);
+  }
+  if (p === '/api/journal' && m === 'POST') {
+    if (!user) return needLogin();
+    if (body.act === 'privacy') {
+      await db.prepare('INSERT INTO journal_prefs(sub, public) VALUES(?,?) ON CONFLICT(sub) DO UPDATE SET public=excluded.public').bind(user.sub, body.public ? 1 : 0).run();
+      return json({ ok: true, public: !!body.public });
+    }
+    const day = String(body.day || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > twDay() || day < twDay(Date.now() - 366 * 86400e3)) return json({ error: '日期不正確' }, 400);
+    if (body.act === 'delete') { await db.prepare('DELETE FROM journal WHERE sub=? AND day=?').bind(user.sub, day).run(); return json({ ok: true }); }
+    if (tooFast(user.sub + ':j', 1500)) return json({ error: '存太快了，請稍等' }, 429);
+    const minutes = Math.max(0, Math.min(1440, Math.round(+body.minutes || 0)));
+    const note = String(body.note ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 2000);
+    if (!minutes && !note.trim()) return json({ error: '寫一點時間或筆記再儲存吧' }, 400);
+    await db.prepare('INSERT INTO journal(sub,day,minutes,note,updated) VALUES(?,?,?,?,?) ON CONFLICT(sub,day) DO UPDATE SET minutes=excluded.minutes, note=excluded.note, updated=excluded.updated').bind(user.sub, day, minutes, note, Date.now()).run();
+    const crisis = CRISIS_RE.test(note);
+    // 只有公開的日記才通知管理者；私人日記只在本人畫面顯示求助專線
+    if (crisis && ((await db.prepare('SELECT public FROM journal_prefs WHERE sub=?').bind(user.sub).first()) || {}).public) await flagCrisis(db, user.sub, '修行日記（公開）', note);
+    return json({ ok: true, crisis });
+  }
   if (p === '/api/hall/party' && m === 'POST') {
     if (!user) return needLogin();
     const act = String(body.act || '');
@@ -559,7 +602,7 @@ async function api(req, env, url, ctx) {
     if (user && env.HDB) { try { await ensureSchema(env.HDB); prof = await getProfile(env.HDB, user); } catch (e) {} }
     return json({ user: user && { id: user.sub, email: user.email, name: prof ? prof.nick : user.name, picture: user.picture }, gm: isGM(user), nick: prof && prof.nick });
   }
-  if (/^\/api\/(live|q|q\/vote|u|friends|report|dm|hall\/\w+|contact|gm\/(live|q|reports|chat|member|members|messages))$/.test(p)) {
+  if (/^\/api\/(live|q|q\/vote|u|friends|report|dm|journal|hall\/\w+|contact|gm\/(live|q|reports|chat|member|members|messages))$/.test(p)) {
     const h = await hallApi(req, env, url, user, ctx);
     if (h) return h;
   }

@@ -68,7 +68,7 @@ async function loadMe(){
   if (acct) {
     if (ME.user) {
       acct.innerHTML = (ME.gm ? '<a href="/gm" class="gm-link">GM 面板</a>' : '') +
-        `<span class="who">${esc(ME.user.name||ME.user.email)}</span><a href="#" id="logout">登出</a>`;
+        `<a class="who" href="/u" title="我的頁面與修行日記">${esc(ME.user.name||ME.user.email)}</a><a href="#" id="logout">登出</a>`;
       document.getElementById('logout').onclick = async e=>{e.preventDefault();await fetch('/api/logout',{method:'POST'});location.reload();};
     } else acct.innerHTML = '<a href="/login">登入</a>';
   }

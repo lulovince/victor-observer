@@ -16,13 +16,15 @@
     document.title = u.nick + '｜線上共修堂';
     const vid = ytId(u.video_url);
     box.innerHTML = '<article class="post uprof">' +
-      '<div class="utop"><div class="uava" style="background:' + COLORS[u.color % 7] + '">🧘</div><div><h1 style="margin:0">' + (u.gm ? '⭐ ' : '') + E(u.nick) + '</h1>' + (u.status ? '<div class="ustatus">「' + E(u.status) + '」</div>' : '') + '</div></div>' +
+      '<div class="utop"><div class="uava' + (u.mine ? ' click' : '') + '" id="u-ava" title="' + (u.mine ? '寫今天的修行日記' : '') + '" style="background:' + COLORS[u.color % 7] + '">🧘</div><div><h1 style="margin:0">' + (u.gm ? '⭐ ' : '') + E(u.nick) + '</h1>' + (u.status ? '<div class="ustatus">「' + E(u.status) + '」</div>' : '') + '</div></div>' +
       '<div class="ustats"><div><b>' + u.total_min.toLocaleString() + '</b>共修分鐘</div><div><b>' + u.days + '</b>共修天數</div><div><b>' + u.friends + '</b>好友</div></div>' +
       (u.bio ? '<h3>想說的話</h3><p style="white-space:pre-wrap">' + E(u.bio) + '</p>' : (u.mine ? '<p class="small">還沒寫想說的話，按下方「編輯我的頁面」寫一段吧。</p>' : '')) +
       (u.video_url ? '<h3>📺 正在修學</h3><a class="uvid" href="' + E(u.video_url) + '" target="_blank" rel="noopener">' + (vid ? '<img src="https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg" alt="">' : '') + '<span>' + E(u.video_title || '前往觀看') + ' ↗</span></a>' : '') +
-      '<div class="uact">' + (u.mine ? '<button class="btn" id="u-edit">✏️ 編輯我的頁面</button> <a class="btn calm" href="/hall">🪷 回共修堂</a>' : actions(u)) + '</div>' +
+      '<div class="uact">' + (u.mine ? '<button class="btn" id="u-edit">✏️ 編輯我的頁面</button> <button class="btn calm" id="u-jr">📔 我的修行日記</button> <a class="btn calm" href="/hall">🪷 回共修堂</a>' : '<button class="btn calm" id="u-jr">📔 修行日記</button> ' + actions(u)) + '</div>' +
       '</article>';
     if (u.mine) document.getElementById('u-edit').onclick = () => edit(u);
+    document.getElementById('u-jr').onclick = () => Journal.open(u.id, u.nick);
+    if (u.mine) document.getElementById('u-ava').onclick = () => Journal.open(u.id, u.nick);
     box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(b.dataset.act, u));
   }
   function actions(u){

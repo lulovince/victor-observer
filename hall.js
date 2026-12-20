@@ -108,10 +108,11 @@ $('#h-form').addEventListener('submit', async e => {
 function renderBar(){
   const bar = $('#sitbar');
   if (!S.me) { bar.dataset.k = 'guest'; bar.innerHTML = '<span>想一起共修？</span><a class="hbtn" href="/login">登入後入座</a>'; return; }
-  if (!mySeat) { if (bar.dataset.k !== 'free') { bar.dataset.k = 'free'; bar.innerHTML = '<span>點一個空的坐墊入座</span>'; } return; }
+  if (!mySeat) { if (bar.dataset.k !== 'free') { bar.dataset.k = 'free'; bar.innerHTML = '<span>點一個空的坐墊入座</span><button class="hbtn ghost" id="h-jr">📔 我的日記</button>'; $('#h-jr').onclick = () => Journal.open(S.me.id, S.me.nick); } return; }
   if (bar.dataset.k !== 'sit') {
     bar.dataset.k = 'sit';
-    bar.innerHTML = '<span id="h-timer">🧘 00:00</span><input id="h-status" maxlength="40" placeholder="寫下你的狀態，例如：今天練習經行"><button class="hbtn" id="h-st">更新狀態</button><button class="hbtn ghost" id="h-stand">起座</button>';
+    bar.innerHTML = '<span id="h-timer">🧘 00:00</span><input id="h-status" maxlength="40" placeholder="寫下你的狀態，例如：今天練習經行"><button class="hbtn" id="h-st">更新狀態</button><button class="hbtn ghost" id="h-jr">📔 日記</button><button class="hbtn ghost" id="h-stand">起座</button>';
+    $('#h-jr').onclick = () => Journal.open(S.me.id, S.me.nick);
     $('#h-status').value = S.me.status || '';
     $('#h-st').onclick = async () => { try { const j = await api('/api/hall/status', {status: $('#h-status').value}); if (j.crisis) crisis(); toast('狀態已更新'); poll(); } catch (e) { toast(e.message, true); } };
     $('#h-status').addEventListener('keydown', e => { if (e.key === 'Enter') $('#h-st').click(); });
@@ -129,7 +130,7 @@ function hitMat(p){ return MATS.findIndex(m => Math.abs(p.x - m.x) < 42 && Math.
 cv.addEventListener('click', async e => {
   closeMenu(); const p = pos(e);
   if (Math.abs(p.x - MONK.x) < 70 && p.y > MONK.y - 120 && p.y < MONK.y + 36) return teach(0);
-  const s = hitSeat(p); if (s) return openMenu(s.id, s.nick, e.clientX, e.clientY);
+  const s = hitSeat(p); if (s) return (S.me && s.id === S.me.id) ? Journal.open(s.id, s.nick) : openMenu(s.id, s.nick, e.clientX, e.clientY);
   const i = hitMat(p); if (i < 0) return;
   if (!S.me) return needLogin();
   try { await api('/api/hall/sit', {mat: i}); await poll(); } catch (err) { toast(err.message, true); }
@@ -144,7 +145,7 @@ function closeMenu(){ menu.style.display = 'none'; }
 document.addEventListener('click', e => { if (!menu.contains(e.target) && !e.target.closest('b[data-id]') && e.target !== cv) closeMenu(); });
 function openMenu(id, nick, x, y){
   menuFor = {id, nick}; const mine = S.me && S.me.id === id;
-  menu.innerHTML = '<div class="hd">' + E(nick) + '</div><a href="/u?id=' + encodeURIComponent(id) + '" target="_blank">👤 查看個人頁</a>' +
+  menu.innerHTML = '<div class="hd">' + E(nick) + '</div><a href="/u?id=' + encodeURIComponent(id) + '" target="_blank">👤 查看個人頁</a><a data-a="journal">📔 ' + (mine ? '寫今天的修行日記' : '修行日記') + '</a>' +
     (mine ? '' : (S.me ? '<a data-a="friend">➕ 加為好友</a><a data-a="dm">💬 私訊</a><a data-a="party">🤝 邀請一起共修</a><a data-a="block">🙈 封鎖</a><a data-a="report" class="danger">🚩 檢舉</a>' : '<a href="/login">登入後可加好友、私訊</a>')) +
     (S.gm && !mine ? '<a data-a="mute" class="danger">🔇 禁言 24 小時</a><a data-a="ban" class="danger">⛔ 停權</a>' : '');
   menu.style.display = 'block';
@@ -157,6 +158,7 @@ menu.addEventListener('click', async e => {
     if (a.dataset.a === 'friend') { const j = await api('/api/friends', {id, act:'add'}); toast(j.rel === 'ok' ? '你們已經是好友了' : '已送出好友邀請'); }
     if (a.dataset.a === 'dm') openDm(id, nick);
     if (a.dataset.a === 'party') inviteParty(id, nick);
+    if (a.dataset.a === 'journal') Journal.open(id, nick);
     if (a.dataset.a === 'block' && confirm('封鎖「' + nick + '」？封鎖後你不會再看到他的訊息，他也無法私訊你。')) { await api('/api/friends', {id, act:'block'}); toast('已封鎖'); chatBox.querySelectorAll('b[data-id="' + CSS.escape(id) + '"]').forEach(b => b.parentElement.remove()); }
     if (a.dataset.a === 'report') { const reason = prompt('請簡單說明檢舉原因（只有管理員看得到）'); if (reason) { await api('/api/report', {id, reason}); toast('已送出檢舉，謝謝你'); } }
     if (a.dataset.a === 'mute' && confirm('禁言「' + nick + '」24 小時？')) { await api('/api/gm/member', {id, act:'mute', hours:24}); toast('已禁言'); }
