@@ -233,3 +233,22 @@ label.chk input{width:auto}
 .cdot input{display:none}
 .cdot span{display:block;width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #ccc;cursor:pointer}
 .cdot input:checked+span{box-shadow:0 0 0 3px var(--dawn)}
+
+/* 共修鬧鐘 */
+.alpill{cursor:pointer;text-decoration:none}
+.alsec{padding:10px 12px;border-bottom:1px solid var(--line)}
+.allab{font-size:13px;color:var(--soft);margin:8px 0 4px}
+.allab:first-child{margin-top:0}
+.alrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.alrow input:not([type=range]),.alrow select{font:inherit;font-size:15px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0;flex:1}
+.alrow input[type=range]{flex:1}
+.alchips{display:flex;gap:6px;flex-wrap:wrap}
+.alchips a{border:1px solid var(--line);border-radius:99px;padding:4px 11px;font-size:14px;cursor:pointer;background:#fff}
+.alchips a.on{background:#d8a24a;border-color:#d8a24a;color:#1a0f06;font-weight:700}
+.alinv{margin:8px 12px 0;padding:10px 12px;border-radius:12px;background:#fff4dc;border:1px solid #e3b66a}
+.almem{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:14px}
+.alcount{font-size:28px;font-weight:700;letter-spacing:1px;font-variant-numeric:tabular-nums}
+.ringbell{font-size:58px;display:inline-block;animation:ring 1s ease-in-out infinite;transform-origin:50% 10%}
+@keyframes ring{0%,100%{transform:rotate(0)}15%{transform:rotate(14deg)}30%{transform:rotate(-12deg)}45%{transform:rotate(8deg)}60%{transform:rotate(-5deg)}75%{transform:rotate(2deg)}}
+#al-form{display:block}
+#p-al [hidden]{display:none!important}

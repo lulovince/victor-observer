@@ -14,7 +14,8 @@ function b(t,e,l,c){var i=typeof tick==="number"?tick:0,n=.5+.5*Math.sin(i*.03);
 const MATS = []; [[255,383,518],[780,918,1062]].forEach(cols => [558,633,720].forEach(y => cols.forEach(x => MATS.push({x, y}))));
 const COLORS = ['#f5f2ea','#c8641c','#8a6fb8','#5f8378','#d98e5f','#4a6fa5','#b84a5a'];
 const MONK = {x:648, y:478};
-let S = {seats:[], me:null, gm:false, today:0, unread:0}, lastChat = 0, mySeat = null, polling = null, menuFor = null, dmWith = null, tab = 'chat';
+const TEAM = new Set();
+let S = {seats:[], me:null, gm:false, today:0, unread:0}, lastChat = 0, mySeat = null, menuFor = null, dmWith = null, tab = 'chat';
 
 function person(s){
   const m = MATS[s.mat]; if (!m) return; const x = m.x, y = m.y + 6, col = COLORS[s.color % 7];
@@ -29,7 +30,7 @@ function person(s){
   ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(x, y-45, 8, Math.PI, 0); ctx.fill();
   ctx.restore();
   const mins = Math.floor((Date.now() - s.since) / 60000);
-  const nm = (s.gm ? '⭐ ' : '') + s.nick + '・' + mins + '分';
+  const nm = (s.gm ? '⭐ ' : '') + (TEAM.has(s.id) ? '🤝 ' : '') + s.nick + '・' + mins + '分';
   ctx.save(); ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.92)';
   ctx.strokeText(nm, x, y+22); ctx.fillStyle = s.gm ? '#a8321e' : (S.me && s.id === S.me.id ? '#1f5fa8' : '#3a2410'); ctx.fillText(nm, x, y+22); ctx.restore();
 }
@@ -67,11 +68,17 @@ async function poll(){
     (j.deleted || []).forEach(id => { const el = document.getElementById('c' + id); if (el) el.remove(); });
     renderBar();
     if (tab === 'dm' && dmWith) loadThread(true);
+    alarmData(j);
   } catch (e) { if (e.status === 403) { $('#sitbar').innerHTML = E(e.message); stopPoll(); } }
 }
-function startPoll(){ stopPoll(); poll(); polling = setInterval(poll, document.hidden ? 20000 : 3000); }
-function stopPoll(){ if (polling) clearInterval(polling); polling = null; }
-document.addEventListener('visibilitychange', startPoll);
+// 用背景 Worker 計時：分頁在背景時，瀏覽器不會把它拖慢（鬧鐘才準）
+let lastPollAt = 0, pollBusy = false, pollOff = false;
+async function pollNow(){ if (pollBusy || pollOff) return; pollBusy = true; lastPollAt = Date.now(); try { await poll(); } finally { pollBusy = false; } }
+function onTick(){ if (Date.now() - lastPollAt >= (document.hidden ? 20000 : 3000)) pollNow(); alarmTick(); }
+function startPoll(){ pollOff = false; pollNow(); }
+function stopPoll(){ pollOff = true; }
+try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(1)},1000)'], {type:'text/javascript'}))); wk.onmessage = onTick; } catch (e) { setInterval(onTick, 1000); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNow(); });
 
 // ---------- 世界頻道 ----------
 const chatBox = $('#h-chat');
@@ -138,7 +145,7 @@ document.addEventListener('click', e => { if (!menu.contains(e.target) && !e.tar
 function openMenu(id, nick, x, y){
   menuFor = {id, nick}; const mine = S.me && S.me.id === id;
   menu.innerHTML = '<div class="hd">' + E(nick) + '</div><a href="/u?id=' + encodeURIComponent(id) + '" target="_blank">👤 查看個人頁</a>' +
-    (mine ? '' : (S.me ? '<a data-a="friend">➕ 加為好友</a><a data-a="dm">💬 私訊</a><a data-a="block">🙈 封鎖</a><a data-a="report" class="danger">🚩 檢舉</a>' : '<a href="/login">登入後可加好友、私訊</a>')) +
+    (mine ? '' : (S.me ? '<a data-a="friend">➕ 加為好友</a><a data-a="dm">💬 私訊</a><a data-a="party">🤝 邀請一起共修</a><a data-a="block">🙈 封鎖</a><a data-a="report" class="danger">🚩 檢舉</a>' : '<a href="/login">登入後可加好友、私訊</a>')) +
     (S.gm && !mine ? '<a data-a="mute" class="danger">🔇 禁言 24 小時</a><a data-a="ban" class="danger">⛔ 停權</a>' : '');
   menu.style.display = 'block';
   const mw = menu.offsetWidth, mh = menu.offsetHeight;
@@ -149,6 +156,7 @@ menu.addEventListener('click', async e => {
   try {
     if (a.dataset.a === 'friend') { const j = await api('/api/friends', {id, act:'add'}); toast(j.rel === 'ok' ? '你們已經是好友了' : '已送出好友邀請'); }
     if (a.dataset.a === 'dm') openDm(id, nick);
+    if (a.dataset.a === 'party') inviteParty(id, nick);
     if (a.dataset.a === 'block' && confirm('封鎖「' + nick + '」？封鎖後你不會再看到他的訊息，他也無法私訊你。')) { await api('/api/friends', {id, act:'block'}); toast('已封鎖'); chatBox.querySelectorAll('b[data-id="' + CSS.escape(id) + '"]').forEach(b => b.parentElement.remove()); }
     if (a.dataset.a === 'report') { const reason = prompt('請簡單說明檢舉原因（只有管理員看得到）'); if (reason) { await api('/api/report', {id, reason}); toast('已送出檢舉，謝謝你'); } }
     if (a.dataset.a === 'mute' && confirm('禁言「' + nick + '」24 小時？')) { await api('/api/gm/member', {id, act:'mute', hours:24}); toast('已禁言'); }
@@ -163,6 +171,7 @@ function showTab(name){
   root.querySelectorAll('.hpane').forEach(p => p.hidden = p.id !== 'p-' + name);
   if (name === 'dm') { if (!S.me) return paneLogin('p-dm'); dmWith ? loadThread() : loadDmList(); }
   if (name === 'fr') { if (!S.me) return paneLogin('p-fr'); loadFriends(); }
+  if (name === 'al') renderAlarm(true);
 }
 function paneLogin(id){ document.getElementById(id).innerHTML = '<p class="small" style="padding:12px">請先 <a href="/login">登入</a>。</p>'; }
 async function loadDmList(){
@@ -185,10 +194,11 @@ async function loadFriends(){
   const pane = $('#p-fr'); const list = await api('/api/friends');
   const sec = (title, arr, extra) => arr.length ? '<div class="small" style="padding:8px 12px 2px">' + title + '</div>' + arr.map(f => '<div class="row"><a href="/u?id=' + encodeURIComponent(f.id) + '" target="_blank"><b>' + E(f.nick) + '</b></a>' + (f.status ? '<br><span class="small">「' + E(f.status) + '」</span>' : '') + '<div class="ract">' + extra(f) + '</div></div>').join('') : '';
   pane.innerHTML = (sec('好友邀請', list.filter(f => f.rel === 'received'), f => '<button class="hbtn" data-acc="' + E(f.id) + '">接受</button>') +
-    sec('好友', list.filter(f => f.rel === 'ok'), f => '<button class="hbtn ghost" data-dm="' + E(f.id) + '" data-nick="' + E(f.nick) + '">私訊</button>') +
+    sec('好友', list.filter(f => f.rel === 'ok'), f => '<button class="hbtn ghost" data-pt="' + E(f.id) + '" data-nick="' + E(f.nick) + '">🤝 組隊</button> <button class="hbtn ghost" data-dm="' + E(f.id) + '" data-nick="' + E(f.nick) + '">私訊</button>') +
     sec('已送出邀請', list.filter(f => f.rel === 'sent'), () => '<span class="small">等待回覆</span>')) || '<p class="small" style="padding:12px">還沒有好友。對人物按右鍵（手機長按）就能加好友。</p>';
   pane.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { await api('/api/friends', {id: b.dataset.acc, act:'accept'}); loadFriends(); });
   pane.querySelectorAll('[data-dm]').forEach(b => b.onclick = () => openDm(b.dataset.dm, b.dataset.nick));
+  pane.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => inviteParty(b.dataset.pt, b.dataset.nick));
 }
 
 // ---------- 尊者開示 ----------
@@ -202,6 +212,154 @@ function teach(i){
   m.style.display = 'flex';
 }
 document.getElementById('h-teach').addEventListener('click', e => { if (e.target.id === 'h-teach' || e.target.closest('.close')) e.currentTarget.style.display = 'none'; });
+
+// ---------- 共修鬧鐘：鈴聲（瀏覽器即時合成，不用音檔） ----------
+const SND = {bowl:'頌缽', bell:'寺鐘', gong:'鑼', drum:'鼓', muyu:'木魚', qing:'引磬', chime:'風鈴'};
+let AC = null, MASTER = null;
+function ac(){
+  if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; AC = new C(); MASTER = AC.createGain(); MASTER.connect(AC.destination); }
+  return AC;
+}
+function tone(t, f, amp, dec, att){
+  att = att || .004; const o = AC.createOscillator(), g = AC.createGain();
+  o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + att + dec);
+  o.connect(g); g.connect(MASTER); o.start(t); o.stop(t + att + dec + .05); return o;
+}
+function hiss(t, dur, amp, type, f, q){
+  const n = Math.floor(AC.sampleRate * dur), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+  const src = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = buf; fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1; g.gain.value = amp;
+  src.connect(fl); fl.connect(g); g.connect(MASTER); src.start(t);
+}
+const PLAY = {
+  bowl(t){ [[1,.42,9],[2.76,.2,6],[5.4,.09,4],[8.9,.04,2.5]].forEach(([r,a,d]) => { tone(t, 196*r, a, d, .03); tone(t, 196*r + 1.4, a*.6, d, .03); }); return 9; },
+  bell(t){ [[.5,.32,10],[1,.42,8],[1.19,.22,6],[1.5,.18,5],[2,.16,4],[2.5,.09,3],[3,.07,2.5],[4.1,.04,2]].forEach(([r,a,d]) => tone(t, 196*r, a, d, .006)); hiss(t, .08, .25, 'lowpass', 2000); return 10; },
+  gong(t){ [1,1.47,1.93,2.61,3.17,3.94,4.62,5.31,6.12,7.4].forEach((r, i) => { const o = tone(t, 73*r, .32/(1 + i*.4), 7 - i*.4, .08 + i*.02); o.frequency.setValueAtTime(73*r*.985, t); o.frequency.linearRampToValueAtTime(73*r, t + .6); }); hiss(t, .4, .12, 'bandpass', 400, .7); return 7; },
+  drum(t){ [0, .6, 1.1].forEach(d => { const o = tone(t + d, 90, .9, .7, .002); o.frequency.setValueAtTime(115, t + d); o.frequency.exponentialRampToValueAtTime(48, t + d + .25); hiss(t + d, .06, .3, 'lowpass', 900); }); return 2; },
+  muyu(t){ [0, .4, .8, 1.2].forEach(d => { tone(t + d, 820, .55, .11, .001); tone(t + d, 1370, .18, .06, .001); hiss(t + d, .03, .22, 'bandpass', 1200, 3); }); return 1.5; },
+  qing(t){ [0, 1.8].forEach(d => [[1,.3,3.5],[2.32,.13,2.2],[4.1,.06,1.4],[6.2,.03,.9]].forEach(([r,a,dd]) => { tone(t + d, 1046*r, a, dd, .002); tone(t + d, 1046*r + 2, a*.5, dd, .002); })); return 5.5; },
+  chime(t){ const ns = [1568,1760,2093,2349,2637,3136]; for (let i = 0; i < 9; i++) { const f = ns[Math.floor(Math.random()*ns.length)], tt = t + i*.2 + Math.random()*.12; tone(tt, f, .16, 2.2, .002); tone(tt, f*2.76, .045, 1, .002); } return 4; },
+};
+const vol = () => { const v = +(localStorage.getItem('vo_vol') ?? 80); return isNaN(v) ? .8 : v / 100; };
+function playSound(name){
+  const c = ac(); if (!c) return false;
+  if (c.state !== 'running') { c.resume(); if (c.state !== 'running') return false; }
+  MASTER.gain.value = vol(); (PLAY[name] || PLAY.bowl)(c.currentTime + .05); return true;
+}
+// 瀏覽器規定：要先點過頁面才能出聲，所以第一次點擊時就把聲音喚醒
+['pointerdown','keydown','touchend'].forEach(ev => document.addEventListener(ev, () => { const c = ac(); if (c && c.state !== 'running') c.resume(); }, {passive:true}));
+
+// ---------- 共修鬧鐘：小隊、倒數、叫醒 ----------
+let PT = null, INV = [], SKEW = 0, RING = null, seenInv = new Set(), alarmHash = '';
+const SELF_ACK = 'vo_ack';
+const localAcked = a => localStorage.getItem(SELF_ACK) === PT.id + ':' + a.ver;
+function alarmData(j){
+  if (!S.me) return;
+  SKEW = j.now ? j.now - Date.now() : 0; PT = j.party; INV = j.invites || [];
+  TEAM.clear(); if (PT && PT.members.length > 1) PT.members.forEach(m => { if (m.id !== S.me.id) TEAM.add(m.id); });
+  INV.forEach(i => { const k = i.party + ':' + i.id; if (!seenInv.has(k)) { seenInv.add(k); toast('🤝 ' + i.nick + ' 邀請你一起共修，到「⏰ 鬧鐘」分頁接受'); } });
+  $('#t-al').innerHTML = '⏰ 鬧鐘' + (INV.length ? ' <span class="badge">' + INV.length + '</span>' : '');
+  if (tab === 'al') renderAlarm();
+}
+const nowS = () => Date.now() + SKEW;
+const fmtLeft = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0'); };
+const fmtClock = t => new Date(t).toLocaleTimeString('zh-TW', {hour:'2-digit', minute:'2-digit', hour12:false});
+const iLead = () => !PT || PT.leader === S.me.id;
+
+function alarmTick(){
+  if (!S.me) return;
+  const al = PT && PT.alarm, now = nowS();
+  if (RING && (!al || al.ver !== RING.ver)) stopRing(false);
+  if (al && !RING && now >= al.at && now - al.at < 120000) {
+    const me = PT.members.find(m => m.id === S.me.id);
+    if (!(me && me.awake) && !localAcked(al)) startRing(al);
+  }
+  if (RING && RING.rep && now >= RING.next && now - RING.start < 600000) { RING.next += RING.rep * 1000; ringOnce(); }
+  const pill = $('#h-alarm');
+  if (al && al.at > now) { pill.hidden = false; pill.textContent = '⏰ ' + fmtLeft(al.at - now); }
+  else pill.hidden = true;
+  const cd = document.getElementById('al-cd'); if (cd && al) cd.textContent = al.at > now ? fmtLeft(al.at - now) : '時間到';
+  $('#al-unlock').hidden = !(al && al.at > now && (!AC || AC.state !== 'running'));
+}
+function ringOnce(){
+  const ok = playSound(RING.sound); $('#ring-tap').hidden = ok;
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    try { new Notification('⏰ 共修鬧鐘：時間到了', {body: RING.label || '回到共修堂按「停止」', tag: 'vo-alarm', renotify: true}); } catch (e) {}
+  }
+}
+let titleFlash = null; const baseTitle = document.title;
+function startRing(al){
+  RING = {ver: al.ver, sound: al.sound, rep: al.repeat, label: al.label, start: nowS(), next: nowS() + al.repeat * 1000};
+  $('#ring-label').textContent = al.label || '共修時間到了，慢慢睜開眼睛 🙏';
+  const leader = PT.members.find(m => m.leader);
+  $('#ring-who').textContent = PT.members.length > 1 ? '小隊鬧鐘・隊長 ' + (leader ? leader.nick : '') + ' 設定' : '個人鬧鐘';
+  document.getElementById('h-ring').style.display = 'flex';
+  ringOnce();
+  clearInterval(titleFlash); let f = 0; titleFlash = setInterval(() => { document.title = (f++ % 2) ? '⏰ 時間到了' : baseTitle; }, 1000);
+}
+function stopRing(byUser){
+  if (!RING) return; const ver = RING.ver; RING = null;
+  document.getElementById('h-ring').style.display = 'none';
+  clearInterval(titleFlash); document.title = baseTitle;
+  if (byUser && PT) { localStorage.setItem(SELF_ACK, PT.id + ':' + ver); api('/api/hall/party', {act:'ack', ver}).then(pollNow).catch(() => {}); }
+}
+$('#ring-stop').onclick = () => stopRing(true);
+$('#ring-play').onclick = () => { if (RING) ringOnce(); };
+function askNotify(){ try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
+
+async function inviteParty(id, nick){
+  if (!S.me) return needLogin();
+  try { await api('/api/hall/party', {act:'invite', id}); askNotify(); toast('已邀請 ' + nick + '，對方接受後，鬧鐘會一起響'); pollNow(); } catch (e) { toast(e.message, true); }
+}
+async function partyAct(body, msg){ try { await api('/api/hall/party', body); if (msg) toast(msg); await pollNow(); renderAlarm(true); } catch (e) { toast(e.message, true); } }
+
+function renderAlarm(force){
+  const pane = $('#p-al');
+  if (!S.me) { if (!pane.querySelector('.needlogin')) pane.insertAdjacentHTML('afterbegin', '<p class="small needlogin" style="padding:12px">請先 <a href="/login">登入</a>，就能設定鬧鐘、和別人組隊共修。</p>'); $('#al-form').hidden = true; return; }
+  const al = PT && PT.alarm, now = nowS(), multi = PT && (PT.members.length > 1 || PT.pending.length);
+  const h = JSON.stringify([PT, INV]); if (!force && h === alarmHash) return; alarmHash = h;
+  $('#al-inv').innerHTML = INV.map(i => '<div class="alinv">🤝 <b>' + E(i.nick) + '</b> 邀請你加入共修小隊，時間到大家會一起響。<div style="margin-top:8px"><button class="hbtn" data-acc="' + i.party + '">加入</button> <button class="hbtn ghost" data-dec="' + i.party + '">婉拒</button></div></div>').join('');
+  $('#al-team').innerHTML = multi
+    ? '<div class="allab">🤝 我的共修小隊（' + PT.members.length + '/8）</div>' + PT.members.map(m => '<div class="almem"><span>' + (m.leader ? '👑 ' : '') + E(m.nick) + (m.id === S.me.id ? '（我）' : '') + (al ? (m.awake ? ' <span class="small">✓ 醒了</span>' : '') : '') + '</span>' + (iLead() && m.id !== S.me.id ? '<a href="#" class="small" data-kick="' + E(m.id) + '">移出</a>' : '') + '</div>').join('') +
+      PT.pending.map(m => '<div class="almem small"><span>⏳ ' + E(m.nick) + '（邀請中）</span>' + (iLead() ? '<a href="#" data-unv="' + E(m.id) + '">取消</a>' : '') + '</div>').join('') +
+      '<div style="margin-top:6px"><a href="#" class="small" id="al-leave">離開小隊</a></div>'
+    : '<div class="allab">⏰ 個人鬧鐘</div><p class="small" style="margin:0">想和別人一起？對人物按右鍵（手機長按）選「🤝 邀請一起共修」，或在好友名單按「組隊」。組隊後由隊長設定，時間到大家一起響。</p>';
+  $('#al-now').innerHTML = al && al.at > now - 120000
+    ? '<div class="allab">目前的鬧鐘</div><div class="alcount" id="al-cd">' + (al.at > now ? fmtLeft(al.at - now) : '時間到') + '</div><div class="small">' + fmtClock(al.at) + ' 響・' + SND[al.sound] + '・' + (al.repeat ? '每 ' + al.repeat + ' 秒再響，直到按停止' : '只響一次') + (al.label ? '・' + E(al.label) : '') + '</div>' + (iLead() ? '<button class="hbtn ghost" id="al-clear" style="margin-top:8px">取消鬧鐘</button>' : '')
+    : '<div class="small">目前沒有鬧鐘。</div>';
+  $('#al-form').hidden = !iLead();
+  const mem = $('#al-member'); mem.hidden = iLead();
+  if (!iLead()) { const l = PT.members.find(m => m.leader); mem.innerHTML = '<p class="small" style="margin:0">鬧鐘由隊長 <b>' + E(l ? l.nick : '') + '</b> 設定，時間到你也會一起響。你可以在下面調自己的音量。</p>'; }
+  const pane2 = pane;
+  pane2.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { askNotify(); ac(); partyAct({act:'accept', party:+b.dataset.acc}, '已加入小隊 🙏'); });
+  pane2.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => partyAct({act:'decline', party:+b.dataset.dec}));
+  pane2.querySelectorAll('[data-kick]').forEach(b => b.onclick = e => { e.preventDefault(); if (confirm('把這位隊員移出小隊？')) partyAct({act:'kick', id:b.dataset.kick}); });
+  pane2.querySelectorAll('[data-unv]').forEach(b => b.onclick = e => { e.preventDefault(); partyAct({act:'uninvite', id:b.dataset.unv}); });
+  const lv = document.getElementById('al-leave'); if (lv) lv.onclick = e => { e.preventDefault(); if (confirm('離開這個共修小隊？')) partyAct({act:'leave'}, '已離開小隊'); };
+  const cl = document.getElementById('al-clear'); if (cl) cl.onclick = () => partyAct({act:'clear'}, '鬧鐘已取消');
+}
+let selMin = 20;
+$('#al-mins').addEventListener('click', e => { const a = e.target.closest('a[data-m]'); if (!a) return; selMin = +a.dataset.m; $('#al-time').value = ''; $('#al-mins').querySelectorAll('a').forEach(x => x.classList.toggle('on', x === a)); });
+$('#al-time').addEventListener('input', () => { if ($('#al-time').value) $('#al-mins').querySelectorAll('a').forEach(x => x.classList.remove('on')); });
+$('#al-try').onclick = () => { if (!playSound($('#al-sound').value)) toast('這個瀏覽器無法播放聲音', true); };
+$('#al-vol').value = Math.round(vol() * 100);
+$('#al-vol').addEventListener('input', () => { localStorage.setItem('vo_vol', $('#al-vol').value); if (MASTER) MASTER.gain.value = vol(); });
+$('#al-vol').addEventListener('change', () => playSound((PT && PT.alarm && PT.alarm.sound) || $('#al-sound').value));
+$('#al-unlock').onclick = () => { playSound((PT && PT.alarm && PT.alarm.sound) || 'qing'); toast('鈴聲已啟用'); };
+$('#h-alarm').onclick = () => showTab('al');
+$('#al-form').addEventListener('submit', async e => {
+  e.preventDefault(); if (!S.me) return needLogin();
+  let at; const tv = $('#al-time').value;
+  if (tv) { const [hh, mm] = tv.split(':').map(Number); const d = new Date(); d.setHours(hh, mm, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); at = d.getTime(); }
+  else at = Date.now() + selMin * 60000;
+  ac(); askNotify();
+  try {
+    await api('/api/hall/party', {act:'alarm', at: at + SKEW, sound: $('#al-sound').value, repeat: +$('#al-rep').value, label: $('#al-label').value});
+    toast('⏰ 鬧鐘設定好了，' + fmtClock(at) + ' 響' + (PT && PT.members.length > 1 ? '，小隊會一起響' : ''));
+    await pollNow(); renderAlarm(true);
+  } catch (err) { toast(err.message, true); }
+});
 
 // ---------- 其他 ----------
 function needLogin(){ if (confirm('入座、發言、私訊需要先登入。要前往登入頁嗎？')) location.href = '/login'; }

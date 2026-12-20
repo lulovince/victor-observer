@@ -146,6 +146,10 @@ async function ensureSchema(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, sec INTEGER DEFAULT 0)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, data TEXT, sub TEXT, crisis INTEGER DEFAULT 0, handled INTEGER DEFAULT 0, mailed INTEGER DEFAULT 0, ts INTEGER)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS parties(id INTEGER PRIMARY KEY AUTOINCREMENT, leader TEXT, alarm_at INTEGER DEFAULT 0, sound TEXT DEFAULT 'bowl', repeat_sec INTEGER DEFAULT 0, label TEXT DEFAULT '', ver INTEGER DEFAULT 0, created INTEGER)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS party_members(sub TEXT PRIMARY KEY, party INTEGER, joined INTEGER, ack_ver INTEGER DEFAULT 0)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS pm_party ON party_members(party)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS party_invites(party INTEGER, f TEXT, t TEXT, ts INTEGER, PRIMARY KEY(party, t))`),
   ]);
   schemaReady = true;
 }
@@ -188,6 +192,37 @@ function cleanText(v, n) { return String(v ?? '').replace(/[\u0000-\u0008\u000b-
 function canTalk(p) { return p && !p.banned && !(p.muted_until > Date.now()); }
 const lastPost = new Map();
 function tooFast(sub, ms = 1500) { const t = Date.now(), l = lastPost.get(sub) || 0; if (t - l < ms) return true; lastPost.set(sub, t); return false; }
+
+// ---- 共修小隊與鬧鐘 ----
+const PARTY_MAX = 8;
+const SOUNDS = ['bowl', 'bell', 'gong', 'drum', 'muyu', 'qing', 'chime'];
+const REPEATS = [0, 10, 15, 20, 30, 60];
+const INVITE_TTL = 30 * 60e3;
+async function myParty(db, sub) {
+  const m = await db.prepare('SELECT party FROM party_members WHERE sub=?').bind(sub).first();
+  return m ? await db.prepare('SELECT * FROM parties WHERE id=?').bind(m.party).first() : null;
+}
+async function newParty(db, sub) {
+  const r = await db.prepare('INSERT INTO parties(leader,created) VALUES(?,?)').bind(sub, Date.now()).run();
+  await db.prepare('INSERT OR REPLACE INTO party_members(sub,party,joined,ack_ver) VALUES(?,?,?,0)').bind(sub, r.meta.last_row_id, Date.now()).run();
+  return await db.prepare('SELECT * FROM parties WHERE id=?').bind(r.meta.last_row_id).first();
+}
+async function leaveParty(db, sub) {
+  const pt = await myParty(db, sub); if (!pt) return;
+  await db.prepare('DELETE FROM party_members WHERE sub=?').bind(sub).run();
+  const left = (await db.prepare('SELECT sub FROM party_members WHERE party=? ORDER BY joined ASC').bind(pt.id).all()).results;
+  if (!left.length) await db.batch([db.prepare('DELETE FROM parties WHERE id=?').bind(pt.id), db.prepare('DELETE FROM party_invites WHERE party=?').bind(pt.id)]);
+  else if (pt.leader === sub) await db.prepare('UPDATE parties SET leader=? WHERE id=?').bind(left[0].sub, pt.id).run();
+}
+async function partyState(db, sub) {
+  const pt = await myParty(db, sub);
+  const invites = (await db.prepare(`SELECT i.party, i.f, p.nick FROM party_invites i JOIN profiles p ON p.sub=i.f WHERE i.t=? AND i.ts>? AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.a=? AND b.b=i.f) ORDER BY i.ts DESC LIMIT 5`).bind(sub, Date.now() - INVITE_TTL, sub).all()).results.map(r => ({ party: r.party, id: r.f, nick: r.nick }));
+  if (!pt) return { party: null, invites };
+  const members = (await db.prepare('SELECT m.sub, m.ack_ver, p.nick FROM party_members m JOIN profiles p ON p.sub=m.sub WHERE m.party=? ORDER BY m.joined ASC').bind(pt.id).all()).results
+    .map(r => ({ id: r.sub, nick: r.nick, leader: r.sub === pt.leader, awake: pt.alarm_at > 0 && r.ack_ver === pt.ver }));
+  const pending = (await db.prepare('SELECT i.t, p.nick FROM party_invites i JOIN profiles p ON p.sub=i.t WHERE i.party=? AND i.ts>?').bind(pt.id, Date.now() - INVITE_TTL).all()).results.map(r => ({ id: r.t, nick: r.nick }));
+  return { party: { id: pt.id, leader: pt.leader, members, pending, alarm: pt.alarm_at ? { at: pt.alarm_at, sound: pt.sound, repeat: pt.repeat_sec, label: pt.label, ver: pt.ver } : null }, invites };
+}
 
 async function hallApi(req, env, url, user, ctx) {
   const db = env.HDB; if (!db) return json({ error: '資料庫尚未設定' }, 503);
@@ -335,9 +370,10 @@ async function hallApi(req, env, url, user, ctx) {
     const del = c ? (await db.prepare('SELECT id FROM chat WHERE deleted=1 AND id>? ').bind(Math.max(0, c - 200)).all()).results.map(r => r.id) : [];
     const today = (await db.prepare('SELECT sec FROM daily WHERE day=?').bind(twDay()).first()) || { sec: 0 };
     const live = seats.reduce((a, s) => a + Math.min(MAX_SIT_SEC, (Date.now() - s.since) / 1000), 0);
-    let unread = 0;
+    let unread = 0, ps = { party: null, invites: [] };
+    if (user) ps = await partyState(db, user.sub);
     if (user) unread = (await db.prepare('SELECT COUNT(*) c FROM dms WHERE t=? AND read=0').bind(user.sub).first()).c;
-    return json({ seats, chat, deleted: del, today_min: Math.floor((today.sec + live) / 60), unread, me: me ? { id: me.sub, nick: me.nick, status: me.status, color: me.color, muted: me.muted_until > Date.now() } : null, gm });
+    return json({ now: Date.now(), party: ps.party, invites: ps.invites, seats, chat, deleted: del, today_min: Math.floor((today.sec + live) / 60), unread, me: me ? { id: me.sub, nick: me.nick, status: me.status, color: me.color, muted: me.muted_until > Date.now() } : null, gm });
   }
   if (p === '/api/hall/sit' && m === 'POST') {
     if (!user) return needLogin();
@@ -372,6 +408,74 @@ async function hallApi(req, env, url, user, ctx) {
     await db.prepare('INSERT INTO chat(sub,nick,text,ts) VALUES(?,?,?,?)').bind(user.sub, me.nick, text, Date.now()).run();
     const crisis = CRISIS_RE.test(text); if (crisis) await flagCrisis(db, user.sub, '世界頻道', text);
     return json({ ok: true, crisis });
+  }
+  if (p === '/api/hall/party' && m === 'POST') {
+    if (!user) return needLogin();
+    const act = String(body.act || '');
+    let pt = await myParty(db, user.sub);
+    const isLeader = pt && pt.leader === user.sub;
+    if (act === 'invite') {
+      const to = String(body.id || '');
+      if (!to || to === user.sub) return json({ error: '無效' }, 400);
+      if (tooFast(user.sub + ':pi', 2000)) return json({ error: '邀請太快了，請稍等' }, 429);
+      const target = await db.prepare('SELECT nick, banned FROM profiles WHERE sub=?').bind(to).first();
+      if (!target || target.banned) return json({ error: '找不到這位會員' }, 404);
+      if (await blockedEither(db, user.sub, to)) return json({ error: '無法邀請這位會員' }, 403);
+      if (pt && !isLeader) return json({ error: '只有隊長可以邀請' }, 403);
+      if (!pt) pt = await newParty(db, user.sub);
+      const n = (await db.prepare('SELECT COUNT(*) c FROM party_members WHERE party=?').bind(pt.id).first()).c;
+      if (n >= PARTY_MAX) return json({ error: '小隊最多 ' + PARTY_MAX + ' 人' }, 400);
+      if (await db.prepare('SELECT 1 FROM party_members WHERE sub=? AND party=?').bind(to, pt.id).first()) return json({ error: '他已經在你的小隊裡' }, 400);
+      await db.prepare('INSERT OR REPLACE INTO party_invites(party,f,t,ts) VALUES(?,?,?,?)').bind(pt.id, user.sub, to, Date.now()).run();
+      return json({ ok: true, nick: target.nick });
+    }
+    if (act === 'accept' || act === 'decline') {
+      const pid = body.party | 0;
+      const inv = await db.prepare('SELECT * FROM party_invites WHERE party=? AND t=? AND ts>?').bind(pid, user.sub, Date.now() - INVITE_TTL).first();
+      await db.prepare('DELETE FROM party_invites WHERE party=? AND t=?').bind(pid, user.sub).run();
+      if (act === 'decline') return json({ ok: true });
+      if (!inv) return json({ error: '邀請已失效' }, 410);
+      const target = await db.prepare('SELECT id FROM parties WHERE id=?').bind(pid).first();
+      if (!target) return json({ error: '這個小隊已解散' }, 410);
+      const n = (await db.prepare('SELECT COUNT(*) c FROM party_members WHERE party=?').bind(pid).first()).c;
+      if (n >= PARTY_MAX) return json({ error: '小隊已滿' }, 400);
+      if (pt && pt.id !== pid) await leaveParty(db, user.sub);
+      await db.prepare('INSERT OR REPLACE INTO party_members(sub,party,joined,ack_ver) VALUES(?,?,?,0)').bind(user.sub, pid, Date.now()).run();
+      return json({ ok: true });
+    }
+    if (act === 'leave') { await leaveParty(db, user.sub); return json({ ok: true }); }
+    if (act === 'kick') {
+      if (!isLeader) return json({ error: '只有隊長可以移出隊員' }, 403);
+      const id = String(body.id || ''); if (id === user.sub) return json({ error: '無效' }, 400);
+      await db.prepare('DELETE FROM party_members WHERE sub=? AND party=?').bind(id, pt.id).run();
+      return json({ ok: true });
+    }
+    if (act === 'uninvite') {
+      if (!isLeader) return json({ error: '只有隊長可以取消邀請' }, 403);
+      await db.prepare('DELETE FROM party_invites WHERE party=? AND t=?').bind(pt.id, String(body.id || '')).run();
+      return json({ ok: true });
+    }
+    if (act === 'alarm') {
+      if (pt && !isLeader) return json({ error: '鬧鐘由隊長設定' }, 403);
+      const at = Math.round(+body.at || 0), now = Date.now();
+      if (!(at > now - 5000 && at < now + 24 * 3600e3)) return json({ error: '時間要在 24 小時內' }, 400);
+      const sound = SOUNDS.includes(body.sound) ? body.sound : 'bowl';
+      const rep = REPEATS.includes(body.repeat | 0) ? body.repeat | 0 : 0;
+      if (!pt) pt = await newParty(db, user.sub);
+      await db.prepare('UPDATE parties SET alarm_at=?, sound=?, repeat_sec=?, label=?, ver=ver+1 WHERE id=?').bind(at, sound, rep, cleanText(body.label, 30), pt.id).run();
+      return json({ ok: true });
+    }
+    if (act === 'clear') {
+      if (!pt) return json({ ok: true });
+      if (!isLeader) return json({ error: '鬧鐘由隊長設定' }, 403);
+      await db.prepare('UPDATE parties SET alarm_at=0, ver=ver+1 WHERE id=?').bind(pt.id).run();
+      return json({ ok: true });
+    }
+    if (act === 'ack') {
+      if (pt) await db.prepare('UPDATE party_members SET ack_ver=? WHERE sub=? AND party=?').bind(body.ver | 0, user.sub, pt.id).run();
+      return json({ ok: true });
+    }
+    return json({ error: '無效' }, 400);
   }
 
 

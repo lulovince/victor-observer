@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '3'
+VER = '4'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -324,11 +324,11 @@ def build():
 <div id="hall" class="hall">
   <div class="hstage">
     <canvas id="hcv" width="1296" height="816" aria-label="解脫園寺共修堂"></canvas>
-    <div class="hhud"><span class="hpill">🪷 線上共修堂・解脫園寺</span><span class="hpill">🧘 此刻 <b id="h-count">0</b> 人共修</span><span class="hpill">今日共修 <b id="h-today">0</b> 分鐘</span></div>
+    <div class="hhud"><span class="hpill">🪷 線上共修堂・解脫園寺</span><span class="hpill">🧘 此刻 <b id="h-count">0</b> 人共修</span><span class="hpill">今日共修 <b id="h-today">0</b> 分鐘</span><a class="hpill alpill" id="h-alarm" hidden></a></div>
     <div class="sitbar" id="sitbar"><span>讀取中…</span></div>
   </div>
   <div class="hside">
-    <div class="htabs"><a data-tab="chat" class="on">🌏 世界頻道</a><a data-tab="dm" id="t-dm">💬 私訊</a><a data-tab="fr">👥 好友</a></div>
+    <div class="htabs"><a data-tab="chat" class="on">🌏 世界頻道</a><a data-tab="dm" id="t-dm">💬 私訊</a><a data-tab="fr">👥 好友</a><a data-tab="al" id="t-al">⏰ 鬧鐘</a></div>
     <div class="hpane" id="p-chat">
       <div class="hrules">共修守則：彼此尊重、不批評他人修行、不談政治與商業。<a href="/now">此刻很難受？</a></div>
       <div class="hchat" id="h-chat"></div>
@@ -336,6 +336,26 @@ def build():
     </div>
     <div class="hpane" id="p-dm" hidden></div>
     <div class="hpane" id="p-fr" hidden></div>
+    <div class="hpane" id="p-al" hidden>
+      <div id="al-inv"></div>
+      <div class="alsec" id="al-team"></div>
+      <div class="alsec" id="al-now"></div>
+      <form class="alsec" id="al-form" autocomplete="off">
+        <div class="allab">多久後叫醒</div>
+        <div class="alchips" id="al-mins"><a data-m="10">10 分</a><a data-m="15">15 分</a><a data-m="20" class="on">20 分</a><a data-m="30">30 分</a><a data-m="45">45 分</a><a data-m="60">60 分</a></div>
+        <div class="alrow"><span class="small">或指定時間</span><input type="time" id="al-time"></div>
+        <div class="allab">鈴聲</div>
+        <div class="alrow"><select id="al-sound"><option value="bowl">頌缽</option><option value="bell">寺鐘</option><option value="gong">鑼</option><option value="drum">鼓（三聲）</option><option value="muyu">木魚</option><option value="qing">引磬</option><option value="chime">風鈴</option></select><button type="button" class="hbtn ghost" id="al-try">▶ 試聽</button></div>
+        <div class="allab">按停止前，重複響</div>
+        <div class="alrow"><select id="al-rep"><option value="0">只響一次</option><option value="10">每 10 秒</option><option value="15">每 15 秒</option><option value="20" selected>每 20 秒</option><option value="30">每 30 秒</option><option value="60">每 60 秒</option></select></div>
+        <div class="allab">備註（大家都看得到）</div>
+        <div class="alrow"><input id="al-label" maxlength="30" placeholder="例如：下座經行"></div>
+        <button class="hbtn" id="al-set" style="margin-top:10px;width:100%">⏰ 設定鬧鐘</button>
+      </form>
+      <div class="alsec" id="al-member" hidden></div>
+      <div class="alsec"><div class="allab">我的音量</div><div class="alrow"><input type="range" id="al-vol" min="0" max="100" value="80"><button type="button" class="hbtn ghost" id="al-unlock" hidden>🔈 啟用鈴聲</button></div>
+      <p class="small" style="margin:8px 0 0">要聽到鈴聲，共修堂頁面要開著（可以切到別的分頁）。手機鎖住畫面或關掉瀏覽器時不會響。</p></div>
+    </div>
   </div>
   <div class="hmenu" id="h-menu"></div>
   <div class="hmodal" id="h-teach"><div class="hcard dark"><div style="display:flex;justify-content:space-between"><b style="color:#ffd84d;font-size:17px">🙏 隆波尊者</b><a href="#" class="close" style="color:#ffe9a8">✕</a></div><div class="tabs2"></div><div class="tbody"></div><button class="hbtn close" style="margin-top:12px">合十 🙏</button></div></div>
@@ -345,6 +365,14 @@ def build():
     <p><a class="btn" href="tel:1925">安心專線 1925</a> <a class="btn calm" href="tel:1995">生命線 1995</a> <a class="btn" style="background:#b3261e" href="tel:119">緊急 119</a></p>
     <p class="small">你也可以到 <a href="/now">此刻很難受</a> 留言給 Victor。這個視窗只有你看得到。</p>
     <button class="hbtn close">我知道了</button>
+  </div></div>
+  <div class="hmodal" id="h-ring"><div class="hcard dark" style="text-align:center">
+    <div class="ringbell">🔔</div>
+    <h3 style="color:#ffd84d;margin:6px 0">時間到了</h3>
+    <p id="ring-label" style="font-size:17px;margin:4px 0"></p>
+    <p class="small" id="ring-who" style="color:#e9d3a8"></p>
+    <p id="ring-tap" hidden><button class="hbtn" id="ring-play">🔈 點這裡播放鈴聲</button></p>
+    <button class="hbtn" id="ring-stop" style="font-size:18px;padding:12px 32px;margin-top:6px">停止 🙏</button>
   </div></div>
   <div id="h-toast" class="toast"></div>
 </div>
