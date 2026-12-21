@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="Victor（Threads @victor.observer，lulofriend@gmail.com）">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>認識你的心｜修行入門互動簡報</title>
+<style>
+:root{--bg:#f6efe4;--card:#fffdf8;--ink:#2b2420;--soft:#7a6a5c;--gold:#c98a3c;--gold2:#e9b45c;--maroon:#7a2e1d;--line:#e6d8c5;--green:#3f7d5c;--red:#b3261e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+.deck{position:fixed;inset:0;overflow:hidden}
+.slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:64px 24px 80px;opacity:0;visibility:hidden;transform:translateX(30px);transition:opacity .45s,transform .45s,visibility .45s;overflow-y:auto}
+.slide.on{opacity:1;visibility:visible;transform:none}
+.slide.prev{transform:translateX(-30px)}
+.inner{width:100%;max-width:1040px;margin:auto}
+.kicker{color:var(--gold);font-weight:700;letter-spacing:2px;font-size:clamp(13px,1.4vw,16px);margin-bottom:8px}
+h1{font-size:clamp(34px,5.4vw,64px);margin:0 0 14px;line-height:1.2;color:var(--maroon);font-family:"Songti TC","Noto Serif TC","PMingLiU",serif}
+h2{font-size:clamp(26px,3.6vw,44px);margin:0 0 18px;line-height:1.25;color:var(--maroon);font-family:"Songti TC","Noto Serif TC","PMingLiU",serif}
+p,li{font-size:clamp(17px,2vw,23px);line-height:1.75}
+.lead{font-size:clamp(20px,2.6vw,30px);line-height:1.6}
+.soft{color:var(--soft)}
+.small{font-size:clamp(13px,1.4vw,16px);color:var(--soft)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}#flips{grid-template-columns:1fr 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:0 2px 0 rgba(120,80,30,.05)}
+.card h3{margin:0 0 6px;font-size:clamp(19px,2.2vw,26px);color:var(--maroon)}
+.card p{margin:0;font-size:clamp(15px,1.7vw,19px)}
+.big{font-size:clamp(46px,7vw,90px);line-height:1}
+.quote{border-left:6px solid var(--gold);padding:10px 0 10px 22px;font-size:clamp(22px,3vw,36px);line-height:1.55;font-family:"Songti TC","Noto Serif TC","PMingLiU",serif}
+.btn{border:0;border-radius:999px;padding:11px 22px;background:var(--gold);color:#fff;font-weight:700;font-size:clamp(15px,1.7vw,18px);box-shadow:0 2px 0 #a8702c}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.btn.big{font-size:clamp(20px,2.6vw,28px);padding:16px 34px}
+.btn:active{transform:translateY(1px)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px 18px;font-size:clamp(15px,1.8vw,19px)}
+.chip.sel{background:var(--maroon);border-color:var(--maroon);color:#fff}
+.reveal{display:none;animation:fade .5s}
+.reveal.show{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ask{background:#fff4dc;border:1px dashed var(--gold);border-radius:14px;padding:12px 16px;margin:14px 0}
+.ans{background:#eaf4ee;border-left:5px solid var(--green);border-radius:10px;padding:12px 16px;margin-top:10px}
+.step{display:flex;gap:14px;align-items:flex-start;margin:10px 0}
+.num{flex:none;width:36px;height:36px;border-radius:50%;background:var(--gold);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+/* 計時器 */
+.timer{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0}
+.ring{position:relative;width:118px;height:118px}
+.ring svg{transform:rotate(-90deg)}
+.ring .t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+/* 跑掉計數 */
+.counter{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.cnt{font-size:clamp(48px,7vw,84px);font-weight:800;color:var(--maroon);min-width:90px;text-align:center;font-variant-numeric:tabular-nums}
+.ranbtn{border:0;border-radius:24px;padding:20px 34px;font-size:clamp(22px,3vw,32px);font-weight:800;background:var(--maroon);color:#fff;box-shadow:0 4px 0 #4e1c11}
+.ranbtn:active{transform:translateY(3px);box-shadow:0 1px 0 #4e1c11}
+.pop{animation:pop .35s}
+@keyframes pop{50%{transform:scale(1.25)}}
+/* 六種所緣 */
+.flip{perspective:800px;cursor:pointer;min-height:118px}
+.flip .fi{position:relative;width:100%;height:100%;min-height:118px;transition:transform .6s;transform-style:preserve-3d}
+.flip.on .fi{transform:rotateY(180deg)}
+.flip .fa,.flip .fb{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center}
+.flip .fa{background:var(--card);border:1px solid var(--line);font-size:clamp(18px,2.2vw,24px);font-weight:700}
+.flip .fa span{font-size:40px}
+.flip .fb{background:var(--maroon);color:#fff;transform:rotateY(180deg);font-size:clamp(14px,1.7vw,18px);line-height:1.5}
+/* tabs */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tab{border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 16px;font-size:clamp(15px,1.8vw,19px)}
+.tab.sel{background:var(--gold);border-color:var(--gold);color:#fff;font-weight:700}
+/* 光譜 */
+.spec{margin:18px 0}
+.spec input{width:100%;accent-color:var(--gold);height:28px}
+.specl{display:flex;justify-content:space-between;font-size:clamp(14px,1.6vw,18px);color:var(--soft)}
+.specbox{min-height:110px}
+/* timeline */
+.tl{position:relative;padding-left:26px;border-left:3px solid var(--gold2)}
+.tl .it{position:relative;margin:0 0 14px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;cursor:pointer}
+.tl .it:before{content:"";position:absolute;left:-36px;top:16px;width:16px;height:16px;border-radius:50%;background:var(--gold);border:3px solid var(--bg)}
+.tl .it b{color:var(--maroon)}
+.tl .it .more{display:none;margin-top:6px;color:var(--soft)}
+.tl .it.open .more{display:block}
+/* 目標三階段 */
+.phase{border-radius:18px;padding:16px 18px;border:2px solid var(--line);background:var(--card)}
+.phase h3{margin:0 0 4px}
+.phase .when{font-size:14px;color:var(--soft);margin-bottom:8px}
+.phase ul{margin:0;padding-left:20px}
+.phase li{font-size:clamp(14px,1.6vw,18px);line-height:1.6}
+.phase li.hit{background:#fff1cf;border-radius:6px}
+/* form */
+.f{display:grid;gap:10px;margin:10px 0}
+.f label{font-size:clamp(14px,1.6vw,17px);color:var(--soft)}
+.f input,.f select,.f textarea{font:inherit;font-size:clamp(16px,1.8vw,19px);padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);width:100%}
+/* 修行卡 */
+.mycard{background:linear-gradient(160deg,#fffaf0,#f7e7cc);border:2px solid var(--gold2);border-radius:22px;padding:22px 26px;box-shadow:0 8px 30px rgba(120,70,20,.15)}
+.mycard h3{margin:0 0 10px;color:var(--maroon);font-size:clamp(22px,2.8vw,30px)}
+.mycard .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:clamp(15px,1.8vw,19px)}
+.mycard .row b{flex:none;width:6.5em;color:var(--soft);font-weight:600}
+/* 導覽 */
+.bar{position:fixed;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:rgba(246,239,228,.94);border-top:1px solid var(--line);z-index:5}
+.nav{border:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 16px;font-size:16px}
+.prog{position:fixed;left:0;top:0;height:5px;background:var(--gold);transition:width .4s;z-index:6}
+.top{position:fixed;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;z-index:5;pointer-events:none}
+.top *{pointer-events:auto}
+.sec{font-size:14px;color:var(--soft);background:rgba(255,255,255,.7);padding:4px 12px;border-radius:999px}
+.menu{position:fixed;inset:0;background:rgba(40,25,15,.55);display:none;align-items:center;justify-content:center;z-index:9;padding:20px}
+.menu .mc{background:var(--card);border-radius:18px;max-width:760px;width:100%;max-height:86vh;overflow:auto;padding:18px}
+.menu a{display:block;padding:8px 10px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:17px}
+.menu a:hover,.menu a.cur{background:#f3e5d0}
+.lotus{font-size:clamp(60px,9vw,110px)}
+.center{text-align:center}
+.hide{display:none!important}
+.mt{margin-top:16px}
+.note{font-size:13px;color:var(--soft);margin-top:14px}
+@media print{.bar,.top,.prog{display:none}.slide{position:static;opacity:1;visibility:visible;transform:none;page-break-after:always;min-height:100vh}.deck{position:static}}
+</style>
+</head>
+<body>
+<div class="prog" id="prog"></div>
+<div class="top"><span class="sec" id="sec">開場</span><button class="nav" id="menuBtn">☰ 目錄</button></div>
+
+<div class="deck" id="deck">
+
+<!-- 1 封面 -->
+<section class="slide" data-sec="開場">
+ <div class="inner center">
+  <div class="lotus">🪷</div>
+  <h1>認識你的心</h1>
+  <p class="lead soft">一對一修行入門・依隆波帕默尊者教法</p>
+  <p class="small mt">作者：<b>Victor</b>・Threads <a href="https://www.threads.net/@victor.observer" target="_blank" rel="noopener" style="color:var(--maroon)">@victor.observer</a>・<a href="mailto:lulofriend@gmail.com" style="color:var(--maroon)">lulofriend@gmail.com</a></p>
+  <p class="small mt">← → 鍵、點按鈕或左右滑動翻頁</p>
+ </div>
+</section>
+
+<!-- 2 今天的旅程 -->
+<section class="slide" data-sec="開場">
+ <div class="inner">
+  <div class="kicker">今天的一小時</div>
+  <h2>我們會一起走過這五站</h2>
+  <div class="step"><div class="num">1</div><p style="margin:0"><b>心是什麼？</b>用最白話的方式認識它</p></div>
+  <div class="step"><div class="num">2</div><p style="margin:0"><b>五個小實驗</b>不靠聽，靠自己發現</p></div>
+  <div class="step"><div class="num">3</div><p style="margin:0"><b>修行的原理</b>戒、定、慧，以及「中間的位置」</p></div>
+  <div class="step"><div class="num">4</div><p style="margin:0"><b>每天怎麼練</b>選作業、排時間、立決心</p></div>
+  <div class="step"><div class="num">5</div><p style="margin:0"><b>你的目標</b>短期、中期、長期會看到什麼</p></div>
+ </div>
+</section>
+
+<!-- 3 你為什麼來 -->
+<section class="slide" data-sec="開場">
+ <div class="inner">
+  <div class="kicker">先聊聊你</div>
+  <h2>你想透過修行，得到什麼？</h2>
+  <p class="soft">可以選不只一個，沒有對錯。</p>
+  <div class="chips" id="goalChips">
+   <button class="chip" data-g="emo">😌 情緒穩定一點</button>
+   <button class="chip" data-g="mh">🌿 心理健康、睡得好、壓力小</button>
+   <button class="chip" data-g="focus">🎯 更專注</button>
+   <button class="chip" data-g="rel">🤝 人際關係更好</button>
+   <button class="chip" data-g="self">🔍 更了解自己</button>
+   <button class="chip" data-g="path">☸️ 走向道果、涅槃</button>
+  </div>
+  <div class="card mt"><p>不管你想要的是哪一個，用的都是<b>同一個練習</b>。你現在要什麼，它就先給你那一層；走著走著，可能會想走更遠。</p></div>
+ </div>
+</section>
+
+<!-- 4 一句話 -->
+<section class="slide" data-sec="認識心">
+ <div class="inner">
+  <div class="kicker">一句話版</div>
+  <div class="quote">修行，就是學會<b>看見</b>自己的身心，<br>而不是<b>控制</b>它。</div>
+  <p class="mt soft">我們不是要把心變好、變安靜，而是學會看清楚它本來的樣子。看清楚了，心自己會放下。</p>
+ </div>
+</section>
+
+<!-- 5 心是什麼 -->
+<section class="slide" data-sec="認識心">
+ <div class="inner">
+  <div class="kicker">定義</div>
+  <h2>心，是那個「知道」的</h2>
+  <div class="grid2">
+   <div class="card"><h3>🪷 心</h3><p>看到、聽到、感覺到、想到，都有一個<b>在知道的</b>，那就是心。<br>它不是大腦，不是胸口，也不是某個念頭。</p></div>
+   <div class="card"><h3>🌊 所緣</h3><p>被心<b>知道的</b>東西。聲音、身體的感覺、念頭、情緒……都是所緣。</p></div>
+  </div>
+  <div class="ask mt"><b>試試看：</b>你現在正在讀這行字。有沒有一個「知道自己在讀」的？</div>
+ </div>
+</section>
+
+<!-- 6 六種所緣 -->
+<section class="slide" data-sec="認識心">
+ <div class="inner">
+  <div class="kicker">所緣有六種</div>
+  <h2>點一下，看看每一種</h2>
+  <div class="grid3" id="flips">
+   <div class="flip"><div class="fi"><div class="fa"><span>👁️</span>看到的</div><div class="fb">顏色、形狀、光<br>例：螢幕上的字</div></div></div>
+   <div class="flip"><div class="fi"><div class="fa"><span>👂</span>聽到的</div><div class="fb">各種聲音<br>例：冷氣聲、車聲</div></div></div>
+   <div class="flip"><div class="fi"><div class="fa"><span>👃</span>聞到的</div><div class="fb">各種氣味<br>例：咖啡香</div></div></div>
+   <div class="flip"><div class="fi"><div class="fa"><span>👅</span>嚐到的</div><div class="fb">各種味道<br>例：茶的苦甘</div></div></div>
+   <div class="flip"><div class="fi"><div class="fa"><span>✋</span>身體感覺</div><div class="fb">冷熱、軟硬、痠痛、呼吸<br>例：腳踩在地上</div></div></div>
+   <div class="flip"><div class="fi"><div class="fa"><span>💭</span>心裡的東西</div><div class="fb">念頭、情緒、感受<br>例：「好煩」這個念頭</div></div></div>
+  </div>
+  <p class="mt soft">這六種一直在換，而那個<b>知道它們的</b>，就是心。</p>
+ </div>
+</section>
+
+<!-- 7 迷失與醒 -->
+<section class="slide" data-sec="認識心">
+ <div class="inner">
+  <div class="kicker">兩種狀態</div>
+  <h2>迷失 vs. 醒過來</h2>
+  <div class="grid2">
+   <div class="card"><h3>😶‍🌫️ 迷失</h3><p>心跑進所緣裡，忘了自己在知道。<br><span class="soft">滑手機一小時，忘了自己存在。</span></p></div>
+   <div class="card"><h3>✨ 醒過來</h3><p>突然發現「剛剛在想」。那一瞬間，心就醒了。<br><span class="soft">開會發呆，突然回神：「剛剛在想晚餐。」</span></p></div>
+  </div>
+  <div class="ask mt"><b>問問自己：</b>今天到現在，你有幾次「突然回神」？</div>
+  <button class="btn ghost" data-rv="r7">看看重點</button>
+  <div class="reveal ans" id="r7">一般人每天都會醒過來很多次，只是沒注意。修行就是<b>讓醒過來的次數變多、變快</b>。</div>
+ </div>
+</section>
+
+<!-- 8 三個比喻 -->
+<section class="slide" data-sec="認識心">
+ <div class="inner">
+  <div class="kicker">三個比喻</div>
+  <h2>挑一個你最有感覺的</h2>
+  <div class="tabs" data-tabs="mt">
+   <button class="tab sel" data-t="0">🎬 看電影</button><button class="tab" data-t="1">🏙️ 樓上看街</button><button class="tab" data-t="2">🏠 出門與回家</button>
+  </div>
+  <div class="card" id="mt-0"><p>念頭、情緒是銀幕上的劇情，心是觀眾。<br><b>迷失</b>：看到入戲，忘了自己在電影院。<br><b>醒過來</b>：「喔，我在看電影。」<br>我們不是要關掉電影，而是記得自己是觀眾。</p></div>
+  <div class="card hide" id="mt-1"><p>念頭、情緒像街上的人和車。<br><b>迷失</b>：跳下去跟著車跑。<br><b>醒過來</b>：坐在樓上，看著它們來來去去。</p></div>
+  <div class="card hide" id="mt-2"><p>心有一個「家」，就是醒著的狀態。<br>跑出去（迷失）不是錯，<b>知道自己跑出去了，就回到家了</b>。<br>修行是練「回家的速度」，不是「永遠不出門」。</p></div>
+ </div>
+</section>
+
+<!-- 9 實驗一 -->
+<section class="slide" data-sec="五個實驗">
+ <div class="inner">
+  <div class="kicker">實驗 ① ／ 5</div>
+  <h2>👂 聽聲音</h2>
+  <p>眼睛張開或閉上都可以。接下來一分鐘，聽周圍的聲音，聽到什麼就說出來。</p>
+  <div class="timer" data-sec="60"></div>
+  <button class="btn ghost" data-rv="r9a">我聽完了</button>
+  <div class="reveal" id="r9a">
+   <div class="ask"><b>問你：</b>聲音一直在變。那個<b>知道聲音的</b>，有跟著變嗎？</div>
+   <button class="btn ghost" data-rv="r9b">揭曉</button>
+   <div class="reveal ans" id="r9b">聲音是<b>所緣</b>，會來會走；有一個一直在知道的，那就是<b>心</b>。這是你第一次把「心」和「所緣」分開來看。</div>
+  </div>
+ </div>
+</section>
+
+<!-- 10 實驗二 -->
+<section class="slide" data-sec="五個實驗">
+ <div class="inner">
+  <div class="kicker">實驗 ② ／ 5</div>
+  <h2>🔁 發現「跑掉了」</h2>
+  <p>兩分鐘內，在心裡默念「佛陀」（或數呼吸）。不用很專心。<br><b>只要發現自己跑去想別的，就按一下「跑了」</b>，然後再回來念。</p>
+  <div class="timer" data-sec="120"></div>
+  <div class="counter"><button class="ranbtn" id="ranBtn">跑了！</button><div class="cnt" id="ranCnt">0</div><button class="btn ghost" id="ranReset">歸零</button></div>
+  <div class="reveal ans" id="r10">你醒過來了 <b id="ranCnt2">0</b> 次！<br>跑掉不是失敗。<b>每按一次，就是醒過來一次</b>，這就是練習本身。</div>
+ </div>
+</section>
+
+<!-- 11 實驗三 -->
+<section class="slide" data-sec="五個實驗">
+ <div class="inner">
+  <div class="kicker">實驗 ③ ／ 5</div>
+  <h2>✋ 身體在動，心在看</h2>
+  <p>把手慢慢翻過來、翻過去，做十次。動作是身體在做，你只是<b>看著它在動</b>。</p>
+  <div class="timer" data-sec="60"></div>
+  <button class="btn ghost" data-rv="r11a">做完了</button>
+  <div class="reveal" id="r11a">
+   <div class="ask"><b>問你：</b>是「你」在翻手，還是你<b>看到</b>手在翻？</div>
+   <button class="btn ghost" data-rv="r11b">揭曉</button>
+   <div class="reveal ans" id="r11b">身體是<b>被看的</b>，心是<b>看的</b>。當你感覺到「旁觀者」，那就是心醒著的樣子。</div>
+  </div>
+ </div>
+</section>
+
+<!-- 12 實驗四 -->
+<section class="slide" data-sec="五個實驗">
+ <div class="inner">
+  <div class="kicker">實驗 ④ ／ 5</div>
+  <h2>💭 看見一個小情緒</h2>
+  <p>回想一件最近<b>有點煩</b>的小事（不要選最痛的）。然後注意：心裡現在是什麼感覺？</p>
+  <div class="chips" id="emoChips">
+   <button class="chip">緊</button><button class="chip">悶</button><button class="chip">煩</button><button class="chip">急</button><button class="chip">委屈</button><button class="chip">說不出來</button>
+  </div>
+  <div class="reveal" id="r12a">
+   <div class="ask"><b>問你：</b>那個「<span id="emoPick">煩</span>」，是你，還是你<b>看到的</b>？現在它有沒有一點點變化？</div>
+   <button class="btn ghost" data-rv="r12b">揭曉</button>
+   <div class="reveal ans" id="r12b">情緒也是<b>所緣</b>，可以被看見。被看見的情緒，通常會鬆一點，而且會自己變化。<br>我們不用趕走它，<b>看見就好</b>。</div>
+  </div>
+  <p class="note">如果回想讓你很難受，隨時可以停下來，睜開眼看看四周、感覺腳踩在地上。</p>
+ </div>
+</section>
+
+<!-- 13 實驗五 -->
+<section class="slide" data-sec="五個實驗">
+ <div class="inner">
+  <div class="kicker">實驗 ⑤ ／ 5</div>
+  <h2>🪷 以心為參照點</h2>
+  <p>讓身體坐著，呼吸自己進出，念頭來了也讓它來。你就像坐在中間的觀眾：<b>什麼來，就知道什麼</b>，不抓、不趕。</p>
+  <div class="timer" data-sec="60"></div>
+  <button class="btn ghost" data-rv="r13">結束後看重點</button>
+  <div class="reveal ans" id="r13">所緣一直在換：聲音、呼吸、念頭、情緒……<br>那個知道的，不需要做什麼，只要<b>在</b>。<br>這就是「用心當參照點去覺察」。</div>
+ </div>
+</section>
+
+<!-- 14 實驗小結 -->
+<section class="slide" data-sec="五個實驗">
+ <div class="inner">
+  <div class="kicker">五個實驗告訴我們</div>
+  <h2>你已經做到了</h2>
+  <div class="grid2">
+   <div class="card"><h3>① 聽聲音</h3><p>心和所緣是分開的</p></div>
+   <div class="card"><h3>② 跑掉了</h3><p>知道跑掉，就是醒過來</p></div>
+   <div class="card"><h3>③ 翻手</h3><p>身體是被看的，心是看的</p></div>
+   <div class="card"><h3>④ 小情緒</h3><p>情緒可以被看見，而且會變</p></div>
+  </div>
+  <div class="card mt"><h3>⑤ 以心為參照點</h3><p>什麼來就知道什麼，不抓不趕</p></div>
+ </div>
+</section>
+
+<!-- 15 戒定慧 -->
+<section class="slide" data-sec="修行原理">
+ <div class="inner">
+  <div class="kicker">修行的地圖</div>
+  <h2>戒 → 定 → 慧</h2>
+  <p class="soft">點下一步，一層一層打開。</p>
+  <div class="card" id="sl1"><h3>① 戒</h3><p>守五戒，讓生活不製造太多後悔和不安。心安，才看得清楚。</p></div>
+  <div class="card mt reveal" id="sl2"><h3>② 定（正定）</h3><p>讓「心醒過來」，成為旁觀的知道者。不是把心綁在一個東西上不准動，而是<b>心一迷失就自己知道</b>，這一知道，心就醒了。</p></div>
+  <div class="card mt reveal" id="sl3"><h3>③ 慧</h3><p>心醒著，就能看到身心一直在變、不受控制、不是「我」能永遠擁有的。看清楚了，心自己會放下。<br><b>智慧是「看出來」的，不是「想出來」的。</b></p></div>
+  <button class="btn mt" id="slNext">下一步 ▸</button>
+ </div>
+</section>
+
+<!-- 16 中間位置 -->
+<section class="slide" data-sec="修行原理">
+ <div class="inner">
+  <div class="kicker">最常見的兩種錯</div>
+  <h2>找到「中間的位置」</h2>
+  <p class="soft">拖動看看：</p>
+  <div class="spec"><input type="range" id="spec" min="0" max="100" value="50"><div class="specl"><span>😶‍🌫️ 迷失</span><span>🪷 自然地知道</span><span>😣 過度用功</span></div></div>
+  <div class="card specbox" id="specBox"></div>
+ </div>
+</section>
+
+<!-- 17 常見疑問 -->
+<section class="slide" data-sec="修行原理">
+ <div class="inner">
+  <div class="kicker">新手常問</div>
+  <h2>點問題看回答</h2>
+  <div class="card qa" style="cursor:pointer"><p><b>「我一直跑掉，是不是很不會修？」</b></p><div class="reveal ans">你知道自己跑掉了，這就是在修。不會修的人，連跑掉都不知道。</div></div>
+  <div class="card qa mt" style="cursor:pointer"><p><b>「要怎麼讓心不跑？」</b></p><div class="reveal ans">不用讓它不跑。我們練的是，跑掉的時候知道得快一點。</div></div>
+  <div class="card qa mt" style="cursor:pointer"><p><b>「我盯著呼吸，頭好脹。」</b></p><div class="reveal ans">太用力了。放輕，像眼角餘光看著就好，跑掉了再回來。</div></div>
+  <div class="card qa mt" style="cursor:pointer"><p><b>「剛剛好平靜，我想再來一次。」</b></p><div class="reveal ans">平靜也是會變的所緣。那個「想要再來一次」，也可以被看見。</div></div>
+  <div class="card qa mt" style="cursor:pointer"><p><b>「看見情緒之後它還在，沒有消失。」</b></p><div class="reveal ans">我們不是要它消失，是看見它。看見了，它就不是你的全部。</div></div>
+ </div>
+</section>
+
+<!-- 18 選作業 -->
+<section class="slide" data-sec="每天怎麼練">
+ <div class="inner">
+  <div class="kicker">選一個每天的「作業」</div>
+  <h2>作業是用來發現「跑掉了」的工具</h2>
+  <p class="soft">不是要把心黏在上面。選一個做起來舒服、不刻意的：</p>
+  <div class="grid2" id="hwPick">
+   <button class="card chipcard" data-hw="默念「佛陀」" style="text-align:left"><h3>📿 默念「佛陀」</h3><p>最簡單，適合大部分人</p></button>
+   <button class="card chipcard" data-hw="數呼吸" style="text-align:left"><h3>🌬️ 數呼吸</h3><p>喜歡規律感的人</p></button>
+   <button class="card chipcard" data-hw="觀腹部起伏" style="text-align:left"><h3>🫁 觀腹部起伏</h3><p>喜歡身體感覺的人</p></button>
+   <button class="card chipcard" data-hw="手部動作／經行" style="text-align:left"><h3>🚶 手部動作、經行</h3><p>坐不住、容易昏沉或焦慮的人</p></button>
+  </div>
+  <div class="ask mt"><b>怎麼知道選對了？</b>做完心比較醒、比較輕鬆，就對了；越做越緊、越昏、越悶，就換一個。</div>
+ </div>
+</section>
+
+<!-- 19 每日計畫 -->
+<section class="slide" data-sec="每天怎麼練">
+ <div class="inner">
+  <div class="kicker">排進你的一天</div>
+  <h2>你的每日修行</h2>
+  <div class="grid2">
+   <div class="f">
+    <label>正式修行：什麼時候？</label>
+    <select id="pWhen"><option>起床後</option><option>午休</option><option>下班後</option><option>睡前</option></select>
+    <label>每天幾分鐘？（新手 10–15 分鐘就很好）</label>
+    <select id="pMin"><option>10</option><option selected>15</option><option>20</option><option>30</option></select>
+    <label>白天「知道一下」的三個時刻</label>
+    <input id="pM1" value="喝水時"><input id="pM2" value="等紅燈時"><input id="pM3" value="上廁所時">
+   </div>
+   <div class="card">
+    <h3>🌅 早上／固定時段</h3><p>一句決心 → 正式修行 <b id="pvMin">15</b> 分鐘（<span id="pvWhen">起床後</span>）</p>
+    <h3 class="mt">☀️ 白天</h3><p>每次<span id="pvMs">喝水時、等紅燈時、上廁所時</span>，知道一下自己在做什麼。</p>
+    <h3 class="mt">🌊 情緒來時</h3><p>「心＿＿了，知道。」不改變，不壓抑。</p>
+    <h3 class="mt">🌙 晚上</h3><p>一分鐘回顧：今天哪一次有醒過來？</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- 20 決心 -->
+<section class="slide" data-sec="每天怎麼練">
+ <div class="inner">
+  <div class="kicker">讓自己練得下去</div>
+  <h2>培養決心的六個方法</h2>
+  <div class="grid3">
+   <div class="card"><h3>🌱 小到不會失敗</h3><p>先每天 10 分鐘，比承諾 1 小時然後放棄好。</p></div>
+   <div class="card"><h3>⏰ 綁定固定時間</h3><p>不靠「有空再修」。</p></div>
+   <div class="card"><h3>🗣️ 說出來</h3><p>一句自己的決心，寫在共修堂狀態欄。</p></div>
+   <div class="card"><h3>🍃 中斷不自責</h3><p>漏一天很正常，隔天繼續。自責也可以被看見。</p></div>
+   <div class="card"><h3>📈 看見進步</h3><p>每週回顧一次：跑掉後多快知道？</p></div>
+   <div class="card"><h3>🤝 找同伴</h3><p>共修堂入座、每週直播提問。</p></div>
+  </div>
+  <div class="f mt"><label>寫下你的一句決心</label><input id="vow" placeholder="例如：我每天起床先修 15 分鐘，跑掉了就回來。"></div>
+ </div>
+</section>
+
+<!-- 21 前四週 -->
+<section class="slide" data-sec="每天怎麼練">
+ <div class="inner">
+  <div class="kicker">前四週的路線</div>
+  <h2>一週一個主題（點開看）</h2>
+  <div class="tl">
+   <div class="it"><b>第 1 週｜認識「跑掉」和「知道」</b><div class="more">每天做作業，跑掉了知道。白天綁定三個時刻「知道一下」。</div></div>
+   <div class="it"><b>第 2 週｜認識心的狀態</b><div class="more">情緒來時：「心生氣了，知道」「心煩了，知道」。不用改變它。</div></div>
+   <div class="it"><b>第 3 週｜身是被看的，心是看的</b><div class="more">走路、吃飯、洗澡時，看著身體在做。加一點經行或手部動作。</div></div>
+   <div class="it"><b>第 4 週｜延伸到生活、檢查偏差</b><div class="more">檢查是不是太用力或太鬆。加入持五戒。回顧一個月的變化。</div></div>
+   <div class="it"><b>之後｜看見變化、放下</b><div class="more">觀察身心一直在變、不受控制。接上尊者的法談、靜慮林的線上禪修指導，請正式指導老師檢查修行。</div></div>
+  </div>
+ </div>
+</section>
+
+<!-- 22 短中長期 -->
+<section class="slide" data-sec="你的目標">
+ <div class="inner">
+  <div class="kicker">預期會看到什麼</div>
+  <h2>短期・中期・長期</h2>
+  <p class="soft small">黃色標記的是和你一開始選的目標最相關的。每個人的速度不同，不用比較。</p>
+  <div class="grid3">
+   <div class="phase"><h3>🌱 短期</h3><div class="when">1–4 週</div><ul>
+    <li data-g="emo self">更快發現自己「跑掉了」</li>
+    <li data-g="emo rel">情緒來時，有時能看見它</li>
+    <li data-g="focus">分心後比較快回來</li>
+    <li data-g="path self">知道什麼是「心醒著」的感覺</li>
+   </ul></div>
+   <div class="phase"><h3>🌿 中期</h3><div class="when">1–6 個月</div><ul>
+    <li data-g="emo">情緒持續的時間變短</li>
+    <li data-g="rel emo">說出傷人的話前，多一點空間</li>
+    <li data-g="mh">反覆想同一件事的時間變少，壓力、睡眠可能改善</li>
+    <li data-g="self path">日常生活中醒著的時間變多</li>
+   </ul></div>
+   <div class="phase"><h3>🌳 長期</h3><div class="when">半年以上，持續練習</div><ul>
+    <li data-g="self path">看見念頭、情緒都是自己來、自己走</li>
+    <li data-g="path">看清身心無常、不受控制，心自然放下</li>
+    <li data-g="emo mh rel">煩惱從根本減少，不只是被壓下去</li>
+    <li data-g="path">朝向道果與涅槃（依止尊者與指導老師）</li>
+   </ul></div>
+  </div>
+  <p class="note">研究上，正念相關練習對焦慮、憂鬱有中等程度的幫助，但不是萬靈丹，也不能取代就醫。</p>
+ </div>
+</section>
+
+<!-- 23 修行卡 -->
+<section class="slide" data-sec="你的目標">
+ <div class="inner">
+  <div class="kicker">今天帶回家的</div>
+  <h2>你的修行卡</h2>
+  <div class="mycard" id="myCard">
+   <h3>🪷 我的修行卡</h3>
+   <div class="row"><b>我的目標</b><span id="cGoal">（回到第 3 頁選）</span></div>
+   <div class="row"><b>我的作業</b><span id="cHw">（回到「選作業」頁選）</span></div>
+   <div class="row"><b>正式修行</b><span id="cPlan"></span></div>
+   <div class="row"><b>知道一下</b><span id="cMs"></span></div>
+   <div class="row"><b>我的決心</b><span id="cVow">（回到「決心」頁寫）</span></div>
+   <div class="row" style="border:0"><b>記住</b><span>跑掉了，知道，就是在修。</span></div>
+  </div>
+  <div class="mt"><button class="btn" id="copyCard">📋 複製修行卡文字</button> <span class="small" id="copyMsg"></span></div>
+  <p class="small">也可以直接截圖保存。</p>
+ </div>
+</section>
+
+<!-- 24 安全 -->
+<section class="slide" data-sec="結尾">
+ <div class="inner">
+  <div class="kicker">照顧好自己</div>
+  <h2>練習時如果不舒服</h2>
+  <div class="grid2">
+   <div class="card"><h3>可以這樣做</h3><p>隨時停下來、睜開眼睛、起來走一走。<br>改成睜眼的經行或手部動作，時間縮短到 3–5 分鐘。<br>不需要「撐過去」。</p></div>
+   <div class="card"><h3>要找人的時候</h3><p>越練越焦慮、睡不著、覺得自己或世界不真實，持續兩週以上，或影響生活：請找醫師或心理師，也跟我說。</p></div>
+  </div>
+  <div class="card mt" style="background:#fdf0ef;border-color:#efc2bd"><p><b>此刻有危險或撐不住？</b>安心專線 1925（24h）・生命線 1995（24h）・張老師 1980・緊急 119</p></div>
+ </div>
+</section>
+
+<!-- 25 結尾 -->
+<section class="slide" data-sec="結尾">
+ <div class="inner center">
+  <div class="lotus">🙏</div>
+  <h1>跑掉了，知道，<br>就是在修。</h1>
+  <p class="lead soft">一步一步，再一小步。</p>
+  <div class="card mt" style="text-align:left;max-width:640px;margin:20px auto 0">
+   <p>🪷 <b>共修堂</b>：每天都能上線入座，和大家一起用功、寫修行日記<br>📺 <b>每週直播</b>：有問題可以先在網站上提問<br>🌐 victor-observer.pages.dev</p><p class="small" style="margin-top:10px">作者：Victor・Threads <a href="https://www.threads.net/@victor.observer" target="_blank" rel="noopener" style="color:var(--maroon)">@victor.observer</a>・<a href="mailto:lulofriend@gmail.com" style="color:var(--maroon)">lulofriend@gmail.com</a></p>
+  </div>
+ </div>
+</section>
+
+</div>
+
+<div class="bar">
+ <button class="nav" id="prevBtn">◀ 上一頁</button>
+ <span class="small" id="pageNo">1 / 25</span>
+ <button class="nav" id="nextBtn">下一頁 ▶</button>
+</div>
+<div class="menu" id="menu"><div class="mc"><h3 style="margin:4px 8px 10px">目錄</h3><div id="menuList"></div></div></div>
+
+<script>
+(function(){
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const slides=$$('.slide'); let cur=0;
+const st={goals:new Set(),hw:'',vow:''};
+const GOALN={emo:'情緒穩定',mh:'心理健康',focus:'更專注',rel:'人際關係',self:'更了解自己',path:'道果、涅槃'};
+
+function go(i){
+  i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur && slides[i].classList.contains('on')) return;
+  slides.forEach((s,k)=>{s.classList.toggle('on',k===i);s.classList.toggle('prev',k<i);});
+  cur=i; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  $('#pageNo').textContent=(i+1)+' / '+slides.length; $('#sec').textContent=slides[i].dataset.sec;
+  slides[i].scrollTop=0; refresh();
+  try{history.replaceState(null,'','#'+(i+1));}catch(e){}
+}
+$('#prevBtn').onclick=()=>go(cur-1); $('#nextBtn').onclick=()=>go(cur+1);
+document.addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if(e.key==='ArrowRight'||e.key==='PageDown'||(e.key===' '&&!e.target.closest('button'))){e.preventDefault();go(cur+1);}
+  if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(cur-1);}
+  if(e.key==='Escape') $('#menu').style.display='none';
+});
+let tx=null,ty=null;
+document.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+document.addEventListener('touchend',e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5&&!e.target.closest('input,.spec')) go(cur+(dx<0?1:-1)); tx=null;},{passive:true});
+// 目錄
+$('#menuList').innerHTML=slides.map((s,i)=>{const t=(s.querySelector('h1,h2')||{}).textContent||'';return '<a href="#" data-i="'+i+'">'+(i+1)+'. 【'+s.dataset.sec+'】'+t.replace(/\s+/g,' ')+'</a>';}).join('');
+$('#menuBtn').onclick=()=>{$$('#menuList a').forEach(a=>a.classList.toggle('cur',+a.dataset.i===cur));$('#menu').style.display='flex';};
+$('#menu').onclick=e=>{const a=e.target.closest('a');if(a){e.preventDefault();go(+a.dataset.i);} $('#menu').style.display='none';};
+
+// 揭曉
+document.addEventListener('click',e=>{const b=e.target.closest('[data-rv]');if(b){const r=document.getElementById(b.dataset.rv);r.classList.add('show');b.classList.add('hide');}});
+$$('.qa').forEach(q=>q.onclick=()=>q.querySelector('.reveal').classList.toggle('show'));
+$$('.flip').forEach(f=>f.onclick=()=>f.classList.toggle('on'));
+$$('.tl .it').forEach(t=>t.onclick=()=>t.classList.toggle('open'));
+$$('[data-tabs]').forEach(g=>g.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{g.querySelectorAll('.tab').forEach(x=>x.classList.toggle('sel',x===t));[0,1,2].forEach(k=>{const c=document.getElementById(g.dataset.tabs+'-'+k);if(c)c.classList.toggle('hide',k!==+t.dataset.t);});}));
+
+// 鈴聲（頌缽，瀏覽器合成）
+let AC=null;
+function bowl(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running')AC.resume();const t=AC.currentTime+.05;
+  [[1,.35,7],[2.76,.16,5],[5.4,.07,3]].forEach(([r,a,d])=>[0,1.4].forEach(dt=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=196*r+dt;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a*(dt?.6:1),t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.1);}));}catch(e){}}
+
+// 計時器
+$$('.timer').forEach(el=>{
+  const total=+el.dataset.sec; let left=total,iv=null;
+  const R=50,C=2*Math.PI*R;
+  el.innerHTML='<div class="ring"><svg width="118" height="118"><circle cx="59" cy="59" r="'+R+'" stroke="#eadcc7" stroke-width="9" fill="none"/><circle class="arc" cx="59" cy="59" r="'+R+'" stroke="#c98a3c" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="0"/></svg><div class="t"></div></div><button class="btn go">▶ 開始</button><button class="btn ghost rs">重來</button><span class="small">時間到會有一聲頌缽</span>';
+  const t=el.querySelector('.t'),arc=el.querySelector('.arc'),gb=el.querySelector('.go');
+  const draw=()=>{t.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');arc.style.strokeDashoffset=C*(1-left/total);};
+  const stop=()=>{clearInterval(iv);iv=null;gb.textContent=left?'▶ 繼續':'✓ 完成';};
+  gb.onclick=()=>{if(iv){stop();return;} if(!left)return; bowl(); gb.textContent='⏸ 暫停'; iv=setInterval(()=>{left--;draw();if(left<=0){stop();bowl();const s=el.closest('.slide');const r=s.querySelector('#r10');if(r)r.classList.add('show');}},1000);};
+  el.querySelector('.rs').onclick=()=>{clearInterval(iv);iv=null;left=total;gb.textContent='▶ 開始';draw();};
+  draw();
+});
+
+// 跑掉計數
+let ran=0;
+$('#ranBtn').onclick=()=>{ran++;const c=$('#ranCnt');c.textContent=ran;$('#ranCnt2').textContent=ran;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');if(ran>=3)$('#r10').classList.add('show');};
+$('#ranReset').onclick=()=>{ran=0;$('#ranCnt').textContent=0;$('#ranCnt2').textContent=0;};
+
+// 目標選擇
+$$('#goalChips .chip').forEach(c=>c.onclick=()=>{const g=c.dataset.g;st.goals.has(g)?st.goals.delete(g):st.goals.add(g);c.classList.toggle('sel');});
+// 情緒
+$$('#emoChips .chip').forEach(c=>c.onclick=()=>{$$('#emoChips .chip').forEach(x=>x.classList.toggle('sel',x===c));$('#emoPick').textContent=c.textContent;$('#r12a').classList.add('show');});
+// 戒定慧
+let sl=1;$('#slNext').onclick=()=>{sl++;const n=document.getElementById('sl'+sl);if(n)n.classList.add('show');if(sl>=3)$('#slNext').classList.add('hide');};
+// 光譜
+const SPEC=[[0,33,'😶‍🌫️ 迷失','整天被念頭帶著跑，不知道自己在想。<br>這是一般人的常態，不用自責，<b>發現了就已經往中間移動了</b>。'],[34,66,'🪷 自然地知道','跑掉了，知道；生氣了，知道。不需要把它變好。<br><b>輕鬆、醒著、不刻意</b>，這就是正確的位置。'],[67,100,'😣 過度用功','盯著、壓著、刻意讓心不動，結果緊繃、頭脹、胸悶。<br>認真的新手最常見。<b>放輕，像眼角餘光看著就好。</b>']];
+function spec(){const v=+$('#spec').value;const s=SPEC.find(x=>v>=x[0]&&v<=x[1]);$('#specBox').innerHTML='<h3>'+s[2]+'</h3><p>'+s[3]+'</p>';$('#specBox').style.borderColor=v>33&&v<67?'#3f7d5c':'#e6d8c5';}
+$('#spec').oninput=spec;spec();
+// 作業
+$$('#hwPick button').forEach(b=>b.onclick=()=>{st.hw=b.dataset.hw;$$('#hwPick button').forEach(x=>{x.style.borderColor=x===b?'#7a2e1d':'';x.style.borderWidth=x===b?'2px':'';x.style.background=x===b?'#fff4dc':'';});});
+// 每日計畫
+['pWhen','pMin','pM1','pM2','pM3'].forEach(id=>document.getElementById(id).addEventListener('input',plan));
+function ms(){return ['pM1','pM2','pM3'].map(id=>document.getElementById(id).value.trim()).filter(Boolean).join('、');}
+function plan(){$('#pvMin').textContent=$('#pMin').value;$('#pvWhen').textContent=$('#pWhen').value;$('#pvMs').textContent=ms()||'（自己選三個）';}
+plan();
+$('#vow').addEventListener('input',e=>st.vow=e.target.value.trim());
+// 目標高亮與修行卡
+function refresh(){
+  $$('.phase li').forEach(li=>li.classList.toggle('hit',li.dataset.g.split(' ').some(g=>st.goals.has(g))));
+  $('#cGoal').textContent=st.goals.size?[...st.goals].map(g=>GOALN[g]).join('、'):'（回到第 3 頁選）';
+  $('#cHw').textContent=st.hw||'（回到「選作業」頁選）';
+  $('#cPlan').textContent=$('#pWhen').value+'，每天 '+$('#pMin').value+' 分鐘';
+  $('#cMs').textContent=ms()||'（自己選三個）';
+  $('#cVow').textContent=st.vow||'（回到「決心」頁寫）';
+}
+$('#copyCard').onclick=async()=>{refresh();const txt='🪷 我的修行卡\n'+$$('#myCard .row').map(r=>r.querySelector('b').textContent+'：'+r.querySelector('span').textContent).join('\n');
+  try{await navigator.clipboard.writeText(txt);$('#copyMsg').textContent='已複製 ✓';}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');$('#copyMsg').textContent='已複製 ✓';}catch(e2){$('#copyMsg').textContent='請直接截圖保存';}ta.remove();}};
+
+const h=parseInt(location.hash.slice(1),10); go(h>0?h-1:0);
+})();
+</script>
+</body>
+</html>
