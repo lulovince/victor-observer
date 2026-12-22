@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '9'
+VER = '10'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -63,7 +63,7 @@ def page(path, title, desc, body, active='', extra_js='', noindex=False):
   <p>Threads：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a>　｜　Email：<a href="mailto:lulofriend@gmail.com">lulofriend@gmail.com</a></p>
   <p>24 小時求助：安心專線 <a href="tel:1925">1925</a>・生命線 <a href="tel:1995">1995</a>・緊急 <a href="tel:119">119</a></p>
   <p>所有分享源自學習隆波帕默尊者的教導；若有錯誤，是我個人解讀能力有限。這裡的陪伴不能取代醫療與心理專業。</p>
-  <p><span class="a2hs"><a href="/app">📲 加到手機／電腦桌面</a>　｜　</span><a href="/privacy">隱私權政策</a></p>
+  <p><a href="/wallpaper">📱 手機桌布</a>　｜　<span class="a2hs"><a href="/app">📲 加到手機／電腦桌面</a>　｜　</span><a href="/privacy">隱私權政策</a></p>
 </div></footer>
 <script src="/site.js?v={VER}" defer></script>{extra_js}
 </body>
@@ -303,12 +303,47 @@ def build():
   <h2>更多官方資源</h2>
   <div class="grid">
     <a class="card" href="https://www.shineling.org/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h3>靜慮林官網</h3><p class="small">影視廳、法音泉、法文庫：隆波帕默尊者及指定導師的法談與文字。</p></a>
+    <a class="card" href="/wallpaper" style="text-decoration:none;color:inherit"><h3>📱 修行手機桌布</h3><p class="small">免費下載修行桌布，以及靜慮林官方的尊者法語桌布。</p></a>
     <a class="card" href="https://www.shineling.org/biography/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h3>師承錄</h3><p class="small">隆波帕默尊者生平，以及為華人學員指定的指導老師。</p></a>
     <a class="card" href="https://www.youtube.com/@JieTuoYuan" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h3>解脫園 YouTube</h3><p class="small">隆波帕默尊者中文弘法基金會：法談、禪修營開示（中文同聲翻譯）。</p></a>
   </div>
 </div></section>
 </div>
 ''', '/dhamma')
+
+    # 手機桌布
+    WP = [('夜裡的蓮花','跑掉了，知道，就是在修。'),('黎明','只要活著，就還有希望。'),('菩提葉','修行，是看見自己的身心，不是控制它。'),
+          ('呼吸','吸氣，知道。吐氣，知道。'),('月下經行','一步一步，再一小步。'),('晨水','剛剛那一下，你在。')]
+    cards = ''.join(f'<figure class="wp"><a href="/wallpaper-{i}.jpg" target="_blank" rel="noopener"><img loading="lazy" src="/wallpaper-{i}s.jpg" width="360" height="780" alt="桌布「{n}」：{q}"></a><figcaption>{n}</figcaption><button class="btn" data-wp="{i}" data-name="{n}">⬇ 儲存</button></figure>' for i,(n,q) in enumerate(WP,1))
+    offi = ''.join(f'<a href="https://www.shineling.org/wp-content/uploads/2021/03/HP{i}.jpg" target="_blank" rel="noopener">{i}</a>' for i in range(1,19))
+    page('/wallpaper', '修行手機桌布', '每次打開手機，就提醒自己醒過來一次。免費下載修行桌布，以及靜慮林官方的隆波帕默尊者法語桌布。', '''
+<div class="page-hero"><div class="wrap narrow">
+  <div class="tag" style="color:#ffd9bd">把手機變成提醒</div>
+  <h1>修行手機桌布</h1>
+  <p>每次打開手機，就提醒自己：現在，心在哪裡？</p>
+</div></div>
+<section><div class="wrap">
+  <h2>Victor 修行桌布</h2>
+  <p class="small">免費使用。上方留白給時間，文字不會被擋住。</p>
+  <div class="wps">''' + cards + '''</div>
+  <p id="wp-tip" class="gstat" hidden></p>
+</div></section>
+<section><div class="wrap">
+  <h2>隆波帕默尊者法語桌布（官方）</h2>
+  <div class="card"><p style="margin:0 0 10px">由<b>靜慮林</b>提供、禪窗製作，共 18 張，金色底配上尊者的法語。點號碼會打開官方原圖，長按圖片就能儲存。</p>
+  <div class="wpnums">''' + offi + '''</div>
+  <p style="margin:14px 0 0"><a class="btn calm" href="https://www.shineling.org/quotes-phone-screensaver/" target="_blank" rel="noopener">到靜慮林官方頁面看全部</a></p>
+  <p class="small" style="margin:10px 0 0">圖片版權屬於靜慮林與製作者，這裡只提供官方連結。</p></div>
+</div></section>
+<section><div class="wrap">
+  <h2>怎麼設成桌布</h2>
+  <div class="two">
+  <div class="card"><h3>iPhone</h3><ol><li>按「儲存」→ 選「<b>儲存影像</b>」</li><li>打開「照片」，點那張圖</li><li>點左下角「分享」→「<b>用作背景圖片</b>」</li><li>點「加入」</li></ol></div>
+  <div class="card"><h3>Android</h3><ol><li>按「儲存」，圖片會下載到手機</li><li>打開「相簿」或「檔案」，點那張圖</li><li>點「⋮」或「更多」→「<b>設為桌布</b>」</li><li>選鎖定畫面或主畫面</li></ol></div>
+  </div>
+  <p class="small">手機不允許網站直接更換桌布，所以最後一步要自己按。</p>
+</div></section>
+''')
 
     # 加到桌面
     page('/app', '加到手機／電腦桌面', '把網站加到手機或電腦桌面，像 App 一樣點一下就打開，不用下載。', '''

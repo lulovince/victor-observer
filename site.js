@@ -206,3 +206,24 @@ if (appGo) {
   if (isApp) document.getElementById('app-done').hidden = false;
   else if (/Barcelona|Threads|Instagram|FBAN|FBAV|Line\//i.test(ua)) document.getElementById('app-inapp').hidden = false;
 }
+
+// ---------- 手機桌布：iPhone 用分享選單存到照片，其他直接下載 ----------
+document.querySelectorAll('[data-wp]').forEach(b => {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const inapp = /Barcelona|Threads|Instagram|FBAN|FBAV|Line\//i.test(ua);
+  const url = '/wallpaper-' + b.dataset.wp + '.jpg', name = 'Victor-' + b.dataset.name + '.jpg', tip = document.getElementById('wp-tip');
+  const say = t => { tip.textContent = t; tip.hidden = false; tip.scrollIntoView({block:'center', behavior:'smooth'}); };
+  let file = null; // 先抓好圖片，按下去才能立刻叫出分享選單
+  const load = async () => { if (!file) { const r = await fetch(url); if (!r.ok) throw 0; file = new File([await r.blob()], name, {type:'image/jpeg'}); } return file; };
+  if (ios && !inapp) { const io = new IntersectionObserver(x => { if (x.some(i => i.isIntersecting)) { io.disconnect(); load().catch(()=>{}); } }, {rootMargin:'200px'}); io.observe(b); }
+  b.onclick = async () => {
+    if (inapp) { location.href = url; return; } // App 內建瀏覽器不能下載：打開原圖讓使用者長按
+    if (ios && navigator.canShare) {
+      try { const f = await load(); if (navigator.canShare({files:[f]})) { await navigator.share({files:[f]}); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      location.href = url; return;
+    }
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    say('✅ 已下載「' + b.dataset.name + '」，照下面的步驟設成桌布。');
+  };
+});
+if (document.querySelector('[data-wp]') && /Barcelona|Threads|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) { const t = document.getElementById('wp-tip'); t.textContent = '⚠️ 你正在 App 內建的瀏覽器裡：點圖片打開後，長按圖片儲存；不行的話，點「⋯」用瀏覽器打開這一頁。'; t.hidden = false; }
