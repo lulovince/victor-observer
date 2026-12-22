@@ -698,6 +698,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/feed') return feed(request, ctx);
     if (url.pathname === '/hall-bg.webp') return hallBg(env);
+    // Google Search Console 擁有權驗證（請保留，移除會失去驗證）
+    if (url.pathname === '/google73abeca29a8a0840.html') return new Response('google-site-verification: google73abeca29a8a0840.html', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     if (url.pathname.startsWith('/api/')) {
       try { return await api(request, env, url, ctx); } catch (e) { return json({ error: '伺服器錯誤' }, 500); }
     }
