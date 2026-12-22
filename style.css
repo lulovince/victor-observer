@@ -286,3 +286,5 @@ label.chk input{width:auto}
 .jlab textarea{min-height:110px}
 @media (max-width:700px){.sitbar{position:static;transform:none;margin:6px auto 0;max-width:100%;border-radius:12px}}
 .hcard.merit p{line-height:1.85;margin:0 0 10px;font-size:15px}
+.gstat{margin:0;padding:8px 12px;border-radius:10px;background:#f1ebe1;font-weight:700}
+.gstat.on{background:#e4f2e9;color:#23583c}

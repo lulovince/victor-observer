@@ -31,12 +31,35 @@ document.querySelectorAll('form[data-mail]').forEach(form=>{
   });
 });
 
+// 每月線上禪修指導：報名狀態自動換月；場次時間為台灣時間（曼谷時間 +1 小時）
+const GUIDE = [
+  {s:'2027-01-04T20:00+08:00', e:'2027-01-04T22:30+08:00', who:'阿姜納 Ajahn Nat'},
+  {s:'2027-01-16T15:30+08:00', e:'2027-01-16T18:00+08:00', who:'阿姜沃伊 Ajahn OY'},
+  {s:'2027-01-24T15:30+08:00', e:'2027-01-24T18:00+08:00', who:'阿姜妮 Ajahn Nitiya'},
+];
+const guideBox = document.getElementById('guide-status');
+if (guideBox) {
+  const now = Date.now(), tw = new Date(now + 8*3600e3);
+  const at = (mo, d, h) => Date.UTC(tw.getUTCFullYear(), tw.getUTCMonth()+mo, d, h-8);
+  const label = t => { const x = new Date(t + 8*3600e3); return (x.getUTCMonth()+1)+'/'+x.getUTCDate(); };
+  const open = at(0,22,12), noon = at(0,25,12), last = at(0,26,0);
+  const btn = document.getElementById('guide-btn');
+  if (now >= open && now < noon) { guideBox.className = 'gstat on'; guideBox.textContent = '🟢 報名中，請在 ' + label(noon) + ' 中午 12:00 前完成'; }
+  else if (now >= noon && now < last) { guideBox.className = 'gstat on'; guideBox.textContent = '🟡 即將截止，是否還能報名以報名表顯示為準'; }
+  else { const nx = now < open ? open : at(1,22,12); guideBox.className = 'gstat'; guideBox.textContent = '⏳ 目前未開放，下次報名 ' + label(nx) + ' 中午 12:00 開始'; btn.classList.add('calm'); btn.textContent = '查看報名表'; }
+  const wd = ['日','一','二','三','四','五','六'], hm = x => String(x.getUTCHours()).padStart(2,'0')+':'+String(x.getUTCMinutes()).padStart(2,'0');
+  const up = GUIDE.filter(g => Date.parse(g.e) > now), list = document.getElementById('guide-list');
+  list.innerHTML = up.length ? up.map(g => { const a = new Date(Date.parse(g.s)+8*3600e3), b = new Date(Date.parse(g.e)+8*3600e3);
+    return `<div class="ev"><div class="d"><b>${a.getUTCMonth()+1}/${a.getUTCDate()}</b><small>週${wd[a.getUTCDay()]}</small></div><div><b>${esc(g.who)}</b><br><small class="small">台灣時間 ${hm(a)}–${hm(b)}</small></div></div>`; }).join('')
+    : '<p class="small">下個月的老師與場次尚未公布，請看靜慮林官方頁面。</p>';
+}
+
 // 法訊與影片：自動從 靜慮林、解脫園 抓最新資料
 const feedBox = document.getElementById('feed');
 if (feedBox) {
   const tz = {timeZone:'Asia/Taipei'};
   const wk = ['日','一','二','三','四','五','六'];
-  fetch('/api/feed').then(r=>r.json()).then(j=>{
+  fetch('/api/feed?v=2').then(r=>r.json()).then(j=>{
     const ev = document.getElementById('events');
     if (j.events && j.events.length) {
       ev.innerHTML = j.events.map(e=>{
@@ -44,7 +67,7 @@ if (feedBox) {
         const md = d.toLocaleDateString('zh-TW',{...tz,month:'numeric',day:'numeric'});
         const w = wk[new Date(d.toLocaleString('en-US',tz)).getDay()];
         const t = d.toLocaleTimeString('zh-TW',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
-        return `<a class="ev" href="${esc(e.link)}" target="_blank" rel="noopener"><div class="d"><b>${esc(md)}</b><small>週${w}</small></div><div><b>${esc(e.title)}</b><br><small class="small">台灣時間 ${esc(t)}・靜慮林法行曆</small></div></a>`;
+        return `<a class="ev" href="${esc(e.link)}" target="_blank" rel="noopener"><div class="d"><b>${esc(md)}</b><small>週${w}</small></div><div><b>${esc(e.title)}</b><br><small class="small">${e.allDay?'全天':'台灣時間 '+esc(t)}・靜慮林法行曆</small></div></a>`;
       }).join('');
     } else ev.innerHTML = '<p class="small">暫時抓不到活動資訊，請直接看 <a href="https://www.shineling.org/upcoming-event/" target="_blank" rel="noopener">靜慮林法行曆</a>。</p>';
     for (const [key,label] of [['snl','靜慮林'],['jty','解脫園']]) {

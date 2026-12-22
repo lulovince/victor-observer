@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '6'
+VER = '7'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -269,11 +269,21 @@ def build():
 <section><div class="wrap">
   <h2>法談直播</h2>
   <div class="card" style="margin-bottom:18px"><b>隆波帕默尊者法談直播（中文同聲翻譯）</b><br>每週六、日 上午 10:00–11:00（台灣時間）<br><span class="small">直播平台：<a href="https://www.youtube.com/@ShiNeLing" target="_blank" rel="noopener">靜慮林 YouTube</a>・<a href="https://www.youtube.com/@JieTuoYuan" target="_blank" rel="noopener">解脫園 YouTube</a></span></div>
+  <h3 id="guide">每月線上禪修指導（開放報名）</h3>
+  <div class="card" style="margin-bottom:18px">
+    <p style="margin:0 0 10px">由隆波帕默尊者指定的指導老師，用 Zoom 一對一指導禪修，每月錄取十位學員。</p>
+    <p id="guide-status" class="gstat">報名時間：每月 22 日中午 12:00 – 25 日中午 12:00</p>
+    <div class="events" id="guide-list" style="margin:12px 0"></div>
+    <p style="margin:0 0 4px"><b>報名資格</b></p>
+    <ul style="margin:0 0 12px;padding-left:22px"><li>持守五戒</li><li>完整聽完或看完至少一屆「泰國四念處禪修課程」（<a href="https://www.shineling.org/dhamma-audio/" target="_blank" rel="noopener">音頻</a>・<a href="https://www.shineling.org/dhamma-video/" target="_blank" rel="noopener">視頻</a>）</li></ul>
+    <a class="btn" id="guide-btn" href="https://hk.mikecrm.com/1yHFtpZ" target="_blank" rel="noopener">前往官方報名表</a>
+    <p class="small" style="margin:12px 0 0">每月 22 日中午開放、25 日截止，新老學員都可以報名，錄取後由官方法工聯繫。詳情以<a href="https://www.shineling.org/events/interview/" target="_blank" rel="noopener">靜慮林官方頁面</a>為準。</p>
+  </div>
   <h3>南傳早晚課</h3>
   <div class="card" style="margin-bottom:18px;padding:0;overflow:hidden"><div style="position:relative;padding-top:56.25%"><iframe src="https://www.youtube-nocookie.com/embed/pvRi_herFI8" title="南傳早晚課" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div><div style="padding:12px 16px" class="small">早晚課可以跟著影片一起念誦。影片來源：台灣四念處學會・<a href="https://www.youtube.com/watch?v=pvRi_herFI8" target="_blank" rel="noopener">在 YouTube 開啟 →</a></div></div>
   <h3>近期法訊</h3>
   <div class="events" id="events"><p class="loading">讀取中…</p></div>
-  <p class="small" style="margin-top:12px">來源：<a href="https://www.shineling.org/upcoming-event/" target="_blank" rel="noopener">靜慮林法行曆</a>。靜慮林每月也有<a href="https://www.shineling.org/events/interview/" target="_blank" rel="noopener">線上禪修指導</a>開放報名，報名方式與資格以官方頁面為準。</p>
+  <p class="small" style="margin-top:12px">來源：<a href="https://www.shineling.org/upcoming-event/" target="_blank" rel="noopener">靜慮林法行曆</a>，每小時自動更新。</p>
 </div></section>
 <section><div class="wrap">
   <h2>靜慮林 最新影片</h2>

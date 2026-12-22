@@ -17,14 +17,22 @@ const tag = (xml, name) => { const m = xml.match(new RegExp(`<${name}[^>]*>([\\s
 const blocks = (xml, name) => xml.match(new RegExp(`<${name}[\\s>][\\s\\S]*?</${name}>`, 'g')) || [];
 
 export function parseEvents(xml, now = Date.now()) {
-  const seen = new Set();
-  return blocks(xml, 'item').map(it => ({ title: tag(it, 'title'), link: tag(it, 'link'), date: tag(it, 'pubDate') }))
-    .map(e => ({ ...e, t: Date.parse(e.date) }))
-    .filter(e => e.title && e.link.startsWith('https://www.shineling.org/') && !isNaN(e.t) && e.t > now - 2 * 3600e3)
+  const seen = new Set(), count = {};
+  // 全天活動（例如每月線上禪修指導報名、禪修營）的 pubDate 是空的，改用 mec:startDate
+  return blocks(xml, 'item').map(it => {
+    const pub = tag(it, 'pubDate'), sd = tag(it, 'mec:startDate'), ed = tag(it, 'mec:endDate');
+    const day = d => /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(d + 'T00:00:00+08:00') : NaN;
+    const allDay = isNaN(Date.parse(pub));
+    const t = allDay ? day(sd) : Date.parse(pub);
+    const end = allDay ? (isNaN(day(ed)) ? t : day(ed)) + 86400e3 : t + 2 * 3600e3;
+    return { title: tag(it, 'title'), link: tag(it, 'link'), allDay, t, end };
+  })
+    .filter(e => e.title && e.link.startsWith('https://www.shineling.org/') && !isNaN(e.t) && e.end > now)
     .filter(e => { const k = e.title + e.t; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.t - b.t)
-    .slice(0, 6)
-    .map(({ t, ...e }) => ({ ...e, date: new Date(t).toISOString() }));
+    .filter(e => (count[e.title] = (count[e.title] || 0) + 1) <= 4) // 每週直播最多列 4 場，不把其他活動擠掉
+    .slice(0, 8)
+    .map(({ t, end, ...e }) => ({ ...e, date: new Date(t).toISOString() }));
 }
 
 export function parseVideos(xml) {
@@ -41,7 +49,7 @@ async function get(url) {
 
 async function feed(request, ctx) {
   const cache = caches.default;
-  const key = new Request(new URL('/api/feed', request.url).toString());
+  const key = new Request(new URL('/api/feed?v=2', request.url).toString());
   const hit = await cache.match(key);
   if (hit) return hit;
   const [ev, snl, jty] = await Promise.all([get(SOURCES.events), get(SOURCES.snl), get(SOURCES.jty)]);
