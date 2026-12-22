@@ -318,3 +318,10 @@ label.chk input{width:auto}
 .wp figcaption{margin:10px 0 6px;font-weight:700}.wp .btn{padding:8px 16px;border:0;cursor:pointer;font:inherit}
 .wpnums{display:flex;flex-wrap:wrap;gap:8px}.wpnums a{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:linear-gradient(#fbf0d2,#e8b923);color:#4a3508;font-weight:700;text-decoration:none}
 .two ol{margin:6px 0 0;padding-left:22px}
+/* 文章、SEO 頁 */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.lead{font-size:1.1em}
+article.post h2{margin:1.6em 0 .5em;font-size:24px}
+article.post ol{margin:0 0 1.1em;padding-left:24px}article.post li{margin:.4em 0}
+.share{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 10px}.share .btn{border:0;cursor:pointer;font:inherit}
+.related{display:flex;flex-direction:column;gap:8px;margin:0 0 24px;padding:18px 22px;background:var(--card);border:1px solid var(--line);border-radius:14px}

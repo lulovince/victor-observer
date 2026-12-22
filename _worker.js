@@ -678,6 +678,21 @@ async function hallBg(env) {
   return new Response(buf, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=604800' } });
 }
 
+// 網站內容更新（sitemap 有變）時，自動通知 Bing 等支援 IndexNow 的搜尋引擎
+const INDEXNOW_KEY = '330ee9d613cb4dd04fbd58f0b81e677b';
+let indexNowDone = false;
+async function indexNow(env) {
+  if (indexNowDone) return; indexNowDone = true;
+  const xml = await (await env.ASSETS.fetch(new Request(SITE_ORIGIN + '/sitemap.xml'))).text();
+  const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc><lastmod>([^<]+)/g)].map(m => [m[1], m[2]]);
+  if (!urls.length) return;
+  const old = (await env.DB.get('indexnow', 'json')) || {};
+  const changed = urls.filter(([u, d]) => old[u] !== d).map(x => x[0]);
+  if (!changed.length) return;
+  const r = await fetch('https://api.indexnow.org/indexnow', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify({ host: new URL(SITE_ORIGIN).host, key: INDEXNOW_KEY, keyLocation: SITE_ORIGIN + '/' + INDEXNOW_KEY + '.txt', urlList: changed }) });
+  if (r.ok) await env.DB.put('indexnow', JSON.stringify(Object.fromEntries(urls)));
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -687,7 +702,8 @@ export default {
       try { return await api(request, env, url, ctx); } catch (e) { return json({ error: '伺服器錯誤' }, 500); }
     }
     // 原始檔不對外提供
-    if (/^\/(gen\.py|article-.*\.txt|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });
+    if (/^\/(gen\.py|content-.*\.html|article-.*\.txt|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });
+    if (url.pathname === '/' && url.origin === SITE_ORIGIN) ctx.waitUntil(indexNow(env).catch(() => {}));
     const res = await env.ASSETS.fetch(request);
     const out = new Response(res.body, res);
     out.headers.set('X-Content-Type-Options', 'nosniff');

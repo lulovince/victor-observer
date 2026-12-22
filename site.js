@@ -227,3 +227,10 @@ document.querySelectorAll('[data-wp]').forEach(b => {
   };
 });
 if (document.querySelector('[data-wp]') && /Barcelona|Threads|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) { const t = document.getElementById('wp-tip'); t.textContent = '⚠️ 你正在 App 內建的瀏覽器裡：點圖片打開後，長按圖片儲存；不行的話，點「⋯」用瀏覽器打開這一頁。'; t.hidden = false; }
+
+// ---------- 分享文章 ----------
+document.querySelectorAll('[data-share]').forEach(b => b.onclick = async () => {
+  const url = document.querySelector('link[rel=canonical]')?.href || location.href, title = document.querySelector('h1').textContent;
+  if (navigator.share) { try { await navigator.share({title, url}); } catch (e) {} return; }
+  try { await navigator.clipboard.writeText(title + ' ' + url); b.textContent = '✅ 已複製連結'; } catch (e) { prompt('複製連結', url); }
+});

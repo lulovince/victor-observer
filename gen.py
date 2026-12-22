@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """產生整個網站的 HTML。改了 article-*.txt 之後執行 python3 gen.py 重新產生。"""
-import html, pathlib, re
+import html, json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '10'
+VER = '11'
 E = html.escape
+UPDATED = '2026-12-22'   # 內容有改時更新，會寫進 sitemap
+LEARN_EXTRA = [('/know-the-mind','心是什麼？五個小實驗，認識自己的心','從這裡開始最好懂：一到兩分鐘的小實驗，自己看見心','入門'),
+               ('/faq','打坐修行，新手常見問題','昏沉、雜念、頭脹、要坐多久，一次回答','問答'),
+               ('/dedication','南傳迴向文：滴水功德回向','精簡版全文，什麼時候念、怎麼念','課誦')]
+SITEMAP = []
+PERSON = {'@type':'Person','@id':SITE+'/about#victor','name':'Victor','alternateName':'victor.observer','url':SITE+'/about','sameAs':['https://www.threads.com/@victor.observer'],
+          'description':'分享源自學習隆波帕默尊者的覺性修行，並提供免費的一對一修行交流與生命支持。'}
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
         ('/dhamma', '法訊與影片'), ('/about', '關於我')]
@@ -27,9 +34,22 @@ HOTLINES = '''<div class="hotlines">
 </div>
 <p class="small">不在台灣？請撥打你所在地的緊急電話。</p>'''
 
-def page(path, title, desc, body, active='', extra_js='', noindex=False):
+SEO = {'/': '只要活著，就還有希望｜Victor 修行教學、線上共修、生命陪伴', '/now': '活著好累、不想活了怎麼辦？先給自己三分鐘', '/dhamma': '隆波帕默尊者直播時間、最新法談影片與線上禪修報名', '/hall': '線上共修堂：免費線上打坐、經行，和大家一起修行', '/learn': '修行方法入門：覺性、經行、觀心，從日常開始', '/one-on-one': '免費一對一修行交流，零經驗也可以', '/wallpaper': '禪意修行手機桌布免費下載、隆波帕默尊者法語桌布', '/about': '關於 Victor（@victor.observer）', '/learn-01-daily-awareness': '覺性是什麼？日常生活中培養覺性的方法', '/learn-02-walking': '經行怎麼走？經行要領三原則與 6 種常見體驗', '/learn-03-enlightenment': '我開悟了嗎？渴望開悟的人請先讀這篇', '/learn-04-buddha-anatta': '開悟是什麼？佛、阿羅漢與無我的意思', '/learn-05-start': '修行怎麼開始？修行不難，難在不修行的人', '/know-the-mind': '心是什麼？五個小實驗，認識自己的心', '/faq': '打坐昏沉、雜念多怎麼辦？修行新手常見問題', '/dedication': '南傳迴向文全文：滴水功德回向怎麼念、什麼時候念'}
+DESC = {'/':'想不開的時候，這裡有人陪你；想修行的時候，這裡有方法。Victor 免費分享覺性修行教學、線上共修堂、每週直播問答與一對一交流。','/know-the-mind':'心就是那個知道的。用聽聲音、數念頭跑掉、翻手、看情緒、當觀眾五個小實驗，每個一到兩分鐘，自己看見心，再開始每天的練習。','/faq':'打坐昏沉、雜念多、頭脹胸悶怎麼辦？新手每天要坐多久、一定要盤腿嗎、有憂鬱症可以打坐嗎？修行新手最常問的 13 個問題一次回答。','/dedication':'南傳滴水功德回向文精簡版全文，說明迴向是什麼意思、什麼時候念、怎麼念，以及時間很短時的一句迴向。','/dhamma': '隆波帕默尊者每週六、日上午 10:00（台灣時間）法談直播，附中文同聲翻譯。這裡每小時更新靜慮林、解脫園最新影片、法訊，以及每月線上禪修指導報名時間。', '/now': '活著好累、很想消失的時候，先不用做決定。這裡有三分鐘穩住自己的方法、24 小時求助專線 1925 與 1995，也可以匿名留言給 Victor。', '/hall': '免費的線上共修堂：在解脫園寺場景入座打坐、頂禮、經行，有共修計時、組隊鬧鐘、修行日記，隨時都能和大家一起用功。', '/learn': '從日常開始的修行方法：認識心、培養覺性、經行三原則、新手常見問題、開悟的盲點。沒有修行背景也能做。', '/one-on-one': '免費一對一線上修行交流，語音約一小時，每天一個名額，零經驗也可以。帶你認識心、設計每天做得到的練習。', '/about': 'Victor（Threads @victor.observer）分享源自學習隆波帕默尊者的覺性修行，並提供免費一對一修行交流與生命支持。', '/learn-01-daily-awareness': '覺性不是平靜，也不是專注，而是知道心和身體正在做什麼。從觀心跑掉、觀情緒生起到每天 3 個練習，任何人都能做。', '/learn-02-walking': '經行的核心是走路時，知道自己正在走路。三原則：不緊盯、不刻意聚焦、不干預身心，並說明經行時的 6 種常見體驗。', '/learn-03-enlightenment': '只要還想知道「我是不是開悟了」，那個「我」就還在。與其找驗證，不如把時間花在真正有價值的練習上。', '/learn-04-buddha-anatta': '佛是完全覺悟者，阿羅漢是依佛陀方法走到終點的人。用白話說明無明、無我，以及開悟為什麼不是只有一次。', '/learn-05-start': '修行像訓練一門技術：打好地基、調整生活方式，把修行融入日常，讓賺錢、生活、修行取得動態平衡。'}
+
+def page(path, title, desc, body, active='', extra_js='', noindex=False, seo='', ld=None, date=UPDATED, crumb=None):
     menu = ''.join(f'<a href="{u}"{" class=on" if u == active else ""}>{t}</a>' for u, t in MENU)
-    full_title = f'{title}｜Victor 只要活著就有希望' if title else 'Victor｜只要活著，就還有希望'
+    seo = seo or SEO.get(path, ''); desc = DESC.get(path, desc)
+    full_title = f'{seo or title}｜Victor' if title else (seo or 'Victor｜只要活著，就還有希望')
+    url = SITE + path
+    graph = list(ld or [])
+    if crumb:
+        steps = [('首頁', SITE + '/')] + [(t, SITE + u) for t, u in crumb] + [(title, url)]
+        graph.append({'@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':i,'name':t,'item':u} for i, (t, u) in enumerate(steps, 1)]})
+    ldjson = '<script type="application/ld+json">' + json.dumps({'@context':'https://schema.org','@graph':graph}, ensure_ascii=False).replace('</', '<\\/') + '</script>' if graph else ''
+    if not noindex and path != '/404': SITEMAP.append((path, date))
+    robots = '<meta name="robots" content="noindex">' if noindex or path == '/404' else '<meta name="robots" content="max-image-preview:large">\n<link rel="canonical" href="' + url + '">'
+    ogtype = 'article' if any(g.get('@type') == 'Article' for g in graph) else 'website'
     doc = f'''<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -39,9 +59,18 @@ def page(path, title, desc, body, active='', extra_js='', noindex=False):
 <meta name="description" content="{E(desc)}">
 <meta property="og:title" content="{E(full_title)}">
 <meta property="og:description" content="{E(desc)}">
-<meta property="og:type" content="website">
+<meta property="og:type" content="{ogtype}">
+<meta property="og:image" content="{SITE}/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:site_name" content="Victor 只要活著就有希望">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:url" content="{SITE}{path}">
-<meta name="theme-color" content="#22324a">{'<meta name="robots" content="noindex">' if noindex else ''}
+<meta name="theme-color" content="#22324a">
+{robots}
+<link rel="alternate" type="application/rss+xml" title="Victor 修行教學" href="/feed.xml">
+{ldjson}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌅</text></svg>">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -63,6 +92,7 @@ def page(path, title, desc, body, active='', extra_js='', noindex=False):
   <p>Threads：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a>　｜　Email：<a href="mailto:lulofriend@gmail.com">lulofriend@gmail.com</a></p>
   <p>24 小時求助：安心專線 <a href="tel:1925">1925</a>・生命線 <a href="tel:1995">1995</a>・緊急 <a href="tel:119">119</a></p>
   <p>所有分享源自學習隆波帕默尊者的教導；若有錯誤，是我個人解讀能力有限。這裡的陪伴不能取代醫療與心理專業。</p>
+  <p><a href="/know-the-mind">認識心</a>　｜　<a href="/faq">新手問答</a>　｜　<a href="/dedication">迴向文</a>　｜　<a href="/learn-02-walking">經行方法</a></p>
   <p><a href="/wallpaper">📱 手機桌布</a>　｜　<span class="a2hs"><a href="/app">📲 加到手機／電腦桌面</a>　｜　</span><a href="/privacy">隱私權政策</a></p>
 </div></footer>
 <script src="/site.js?v={VER}" defer></script>{extra_js}
@@ -101,7 +131,13 @@ def render_body(text):
 FORM_NOTE = '<div class="warn">我會親自看每一則，但<b>不是即時回覆</b>。如果你此刻有危險，請先撥 <a href="tel:1925">1925</a> 或 <a href="tel:119">119</a>。</div>'
 HONEY = '<input class="hp" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true">'
 
+SHARE = '<div class="share"><button class="btn calm" type="button" data-share>分享這篇</button> <a class="btn" href="/hall">🪷 到共修堂練一下</a></div>'
+RELATED = '<div class="related"><b>接著讀</b>' + ''.join(f'<a href="{p}">{E(t)}</a>' for p, t, *_ in LEARN_EXTRA) + '<a href="/learn-01-daily-awareness">覺性是什麼？日常培養覺性的方法</a><a href="/learn-02-walking">經行怎麼走？三原則</a></div>'
+def article_ld(path, title, date):
+    return {'@type':'Article','headline':title,'mainEntityOfPage':SITE+path,'datePublished':date,'dateModified':UPDATED,'inLanguage':'zh-Hant','image':[SITE+'/og.jpg'],'author':PERSON,'publisher':PERSON}
+
 def build():
+    SITEMAP.clear()
     arts = load_articles()
 
     # 首頁
@@ -145,7 +181,7 @@ def build():
 <section><div class="wrap">
   <div class="grid">
     <div class="card"><div class="tag">生命支持</div><h3>給自己一個機會</h3><p>如果你有想不開的念頭，先別急著做任何決定。留言給我，我會親自回覆你。</p><a href="/now">先停一下 →</a></div>
-    <div class="card"><div class="tag">修行教學</div><h3>從日常開始的覺性訓練</h3><p>不依賴任何宗教形式，任何人都能做：知道心正在做什麼。</p><a href="/{first['slug']}">從第一篇開始 →</a></div>
+    <div class="card"><div class="tag">修行教學</div><h3>從日常開始的覺性訓練</h3><p>不依賴任何宗教形式，任何人都能做：知道心正在做什麼。</p><a href="/{first['slug']}">從第一篇開始 →</a><br><a href="/know-the-mind">五個小實驗認識心 →</a><br><a href="/faq">打坐新手問答 →</a></div>
     <div class="card"><div class="tag">回饋世間時間</div><h3>一對一修行交流</h3><p>每天一個名額，線上語音約一小時，免費。</p><a href="/one-on-one">了解與申請 →</a></div>
   </div>
 </div></section>
@@ -153,7 +189,7 @@ def build():
   <blockquote style="text-align:left">修行不是逃避生活，而是讓生活本身成為修行的道場。</blockquote>
   <p class="small">每週六、日上午 10:00（台灣時間）有隆波帕默尊者法談直播（中文同聲翻譯）。<a href="/dhamma">看最新法訊與影片 →</a></p>
 </div></section>
-''')
+''', ld=[{'@type':'WebSite','@id':SITE+'/#site','name':'Victor 只要活著就有希望','alternateName':['Victor 共修','victor.observer'],'url':SITE+'/','inLanguage':'zh-Hant','publisher':PERSON}])
 
     # 此刻很難受
     page('/now', '此刻很難受', '先停一下，給自己三分鐘。有想不開的念頭時，這裡有專線，也可以留言給 Victor。', f'''
@@ -199,6 +235,7 @@ def build():
 ''', '/now')
 
     # 修行教學列表
+    extra = ''.join(f'<a class="item" href="{p}"><div><b>{E(t)}</b><br><small>{E(d)}</small></div><span class="pill">{l}</span></a>' for p, t, d, l in LEARN_EXTRA)
     items = ''.join(f'<a class="item" href="/{a["slug"]}"><div><b>{i:02d}｜{E(a["title"])}</b><br><small>{E(a["summary"])}</small></div><span class="pill">{E(a["level"])}</span></a>' for i, a in enumerate(arts, 1))
     page('/learn', '修行教學', '從日常開始的覺性訓練：日常發展覺性、經行三原則、開悟的盲點、無我與輪迴。', f'''
 <div class="page-hero"><div class="wrap narrow">
@@ -207,6 +244,9 @@ def build():
   <p>修行從日常起心動念的覺知開始。建議依序閱讀。</p>
 </div></div>
 <section><div class="wrap narrow">
+  <h2>新手從這裡開始</h2>
+  <div class="list">{extra}</div>
+  <h2 style="margin-top:30px">Victor 的文章</h2>
   <div class="list">{items}</div>
   <div class="card" style="margin-top:28px"><b>註</b><p class="small" style="margin:.4em 0 0">我所有的分享，都源自於學習隆波帕默尊者。由於我修證水平有限，若有任何錯誤，都是我個人能力有限、解讀的問題。詳細還請直接參考<a href="/dhamma">隆波帕默尊者的教導</a>，更為保險。我只為拋磚引玉，盡一份力。</p></div>
 </div></section>
@@ -221,12 +261,40 @@ def build():
   <article class="post">
     <div class="tag">{i+1:02d}｜{E(a["level"])}</div>
     <h1>{E(a["title"])}</h1>
-    <div class="meta">Victor・{E(a["date"])}・<a href="{E(a["source"])}" target="_blank" rel="noopener">Threads 原文</a></div>
+    <div class="meta"><a href="/about" rel="author">Victor</a>・<time datetime="{E(a["date"])}">{E(a["date"])}</time>・<a href="{E(a["source"])}" target="_blank" rel="noopener">Threads 原文</a></div>
     {render_body(a["body"])}
+    {SHARE}
   </article>
+  {RELATED}
   <div class="pager">{prev}{nxt}</div>
 </div>
-''', '/learn')
+''', '/learn', ld=[article_ld(f'/{a["slug"]}', a['title'], a['date'])], date=UPDATED, crumb=[('修行教學','/learn')])
+
+    # 新增教學頁
+    for path, title, summary, level in LEARN_EXTRA:
+        if path == '/dedication':
+            merit = re.search(r'(<p class="small" style="margin:6px 0 10px;color:#e9d3a8">[先]念.*?Sàdhu！</p>)', pathlib.Path(__file__).read_text(encoding='utf-8'), re.S)[1]
+            merit = re.sub(r' style="[^"]*"', '', merit)
+            body = '''<p class="lead"><b>迴向，是把自己做的功德分享給一切眾生。</b>下面是滴水功德回向文的精簡版，由我整理原文重點而成，可以在打坐、經行、聞法或早晚課之後念。</p>
+<h2>什麼時候念、怎麼念？</h2><ol><li>做完一段練習後，先讓心安定下來。</li><li>依照原文的做法，先念十二遍 na mie dei（大地媽媽）。</li><li>慢慢念下面的迴向文，知道自己正在念；心跑掉了，知道，再回來。</li><li>最後念三聲 Sàdhu（善哉）。</li></ol>
+<h2>迴向文全文（精簡版）</h2><div class="card merittext">''' + merit + '''</div>
+<h2>時間很短，可以只念一句嗎？</h2><p>可以。例如：「願將今天修行的功德，回向給父母、師長與一切眾生，願大家平安、離苦。」用自己的話，真心說就好。</p>
+<p>想邊聽邊念，可以到<a href="/hall">線上共修堂</a>，裡面有迴向文和南傳早晚課影片。</p>'''
+        else:
+            body = (ROOT / f'content-{path[1:]}.html').read_text(encoding='utf-8')
+        page(path, title, summary, f'''
+<div class="wrap narrow">
+  <article class="post">
+    <div class="tag">{level}</div>
+    <h1>{E(title)}</h1>
+    <div class="meta"><a href="/about" rel="author">Victor</a>・<time datetime="{UPDATED}">{UPDATED}</time></div>
+    {body}
+    {SHARE}
+    <p class="small">以上源自我學習隆波帕默尊者教導的整理，若有錯誤是我個人理解的問題，請以<a href="/dhamma">尊者的法談</a>為準。這裡的內容不能取代醫療與心理專業。</p>
+  </article>
+  {RELATED}
+</div>
+''', '/learn', ld=[article_ld(path, title, UPDATED)], crumb=[('修行教學','/learn')])
 
     # 一對一
     page('/one-on-one', '一對一修行交流', '回饋世間時間：每天一個名額，線上語音約一小時，免費。', f'''
@@ -380,11 +448,12 @@ def build():
   </div>
   <p style="margin-top:24px"><a class="btn" href="/now#contact">聯絡我</a>　<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">Threads @victor.observer</a></p>
 </div></section>
-''', '/about')
+''', '/about', ld=[{'@type':'ProfilePage','url':SITE+'/about','mainEntity':PERSON}])
 
 
 
     page('/hall', '線上共修堂', '在解脫園寺的線上共修堂，和大家一起靜坐、經行、互相鼓勵。', '''
+<h1 class="sr">線上共修堂</h1>
 <div id="hall" class="hall">
   <div class="hstage">
     <canvas id="hcv" width="1296" height="816" aria-label="解脫園寺共修堂"></canvas>
@@ -456,6 +525,12 @@ def build():
   </div></div>
   <div id="h-toast" class="toast"></div>
 </div>
+<section><div class="wrap narrow">
+  <h2>線上共修堂怎麼用？</h2>
+  <p>這是免費的線上打坐、經行空間。場景是泰國解脫園寺的大殿，大家各自坐上一個坐墊，一起用功。</p>
+  <ol><li>用 Google 帳號<a href="/login">登入</a>，其他人只會看到你的暱稱。</li><li>點一個空的坐墊入座，計時就開始。</li><li>按 1 頂禮、2 打坐、3 經行；經行時點地板，決定來回的方向。</li><li>可以設鬧鐘、和朋友組隊，時間到一起響。</li><li>按「起座」結束，再寫下今天的修行日記。</li></ol>
+  <p>第一次修行？先看<a href="/know-the-mind">心是什麼</a>和<a href="/faq">新手常見問題</a>。</p>
+</div></section>
 ''', '/hall', extra_js=f'<script src="/journal.js?v={VER}" defer></script><script src="/hall.js?v={VER}" defer></script>')
 
     page('/u', '會員個人頁', '線上共修堂的會員個人頁', '''
@@ -555,4 +630,13 @@ def build():
 
 if __name__ == '__main__':
     build()
+    SITEMAP.append(('/class', UPDATED))
+    (ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{SITE}{p}</loc><lastmod>{d}</lastmod></url>\n' for p, d in SITEMAP) + '</urlset>\n', encoding='utf-8')
+    posts = [(p, t, d, UPDATED) for p, t, d, _ in LEARN_EXTRA] + [('/' + a['slug'], a['title'], a['summary'], a['date']) for a in load_articles()]
+    from datetime import datetime
+    from email.utils import format_datetime
+    from datetime import timezone, timedelta
+    rfc = lambda d: format_datetime(datetime.strptime(d, '%Y-%m-%d').replace(tzinfo=timezone(timedelta(hours=8))))
+    posts.sort(key=lambda x: x[3], reverse=True)
+    (ROOT / 'feed.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Victor 修行教學</title><link>' + SITE + '</link><description>源自學習隆波帕默尊者的覺性修行教學</description><language>zh-Hant</language>' + ''.join(f'<item><title>{E(t)}</title><link>{SITE}{p}</link><guid>{SITE}{p}</guid><description>{E(d)}</description><pubDate>{rfc(dt)}</pubDate></item>' for p, t, d, dt in posts) + '</channel></rss>\n', encoding='utf-8')
     print('done')

@@ -1,2 +1,8 @@
+# 歡迎搜尋引擎與 AI 搜尋收錄
 User-agent: *
 Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+Sitemap: https://victor-observer.pages.dev/sitemap.xml
