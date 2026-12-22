@@ -305,3 +305,8 @@ label.chk input{width:auto}
 .sitbar{position:sticky;left:auto;bottom:6px;transform:none;width:max-content;max-width:98%;margin:6px auto;z-index:3}
 .hacts{flex-basis:auto}
 }
+/* 桌面版 */
+.isapp .a2hs{display:none}
+.appstep{margin:14px 0}.appstep ol{margin:6px 0 0;padding-left:22px}.appstep li{margin:4px 0}
+.appstep.mine{border:2px solid #d8a24a}
+#app-go[hidden]{display:none}

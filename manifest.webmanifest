@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Victor｜只要活著就有希望",
+  "short_name": "Victor 共修",
+  "description": "隆波帕默尊者體系的法訊與影片、線上共修堂、修行教學與陪伴。",
+  "lang": "zh-Hant",
+  "start_url": "/dhamma",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f2ec",
+  "theme_color": "#22324a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "線上共修堂", "url": "/hall", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "法訊與影片", "url": "/dhamma", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "此刻很難受", "url": "/now", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

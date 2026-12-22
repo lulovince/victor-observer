@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '8'
+VER = '9'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -43,6 +43,9 @@ def page(path, title, desc, body, active='', extra_js='', noindex=False):
 <meta property="og:url" content="{SITE}{path}">
 <meta name="theme-color" content="#22324a">{'<meta name="robots" content="noindex">' if noindex else ''}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌅</text></svg>">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Victor 共修">
 <link rel="stylesheet" href="/style.css?v={VER}">
 </head>
 <body>
@@ -60,7 +63,7 @@ def page(path, title, desc, body, active='', extra_js='', noindex=False):
   <p>Threads：<a href="https://www.threads.com/@victor.observer" target="_blank" rel="noopener">@victor.observer</a>　｜　Email：<a href="mailto:lulofriend@gmail.com">lulofriend@gmail.com</a></p>
   <p>24 小時求助：安心專線 <a href="tel:1925">1925</a>・生命線 <a href="tel:1995">1995</a>・緊急 <a href="tel:119">119</a></p>
   <p>所有分享源自學習隆波帕默尊者的教導；若有錯誤，是我個人解讀能力有限。這裡的陪伴不能取代醫療與心理專業。</p>
-  <p><a href="/privacy">隱私權政策</a></p>
+  <p><span class="a2hs"><a href="/app">📲 加到手機／電腦桌面</a>　｜　</span><a href="/privacy">隱私權政策</a></p>
 </div></footer>
 <script src="/site.js?v={VER}" defer></script>{extra_js}
 </body>
@@ -264,6 +267,7 @@ def build():
   <div class="tag" style="color:#ffd9bd">隆波帕默尊者體系</div>
   <h1>法訊與影片</h1>
   <p>直接從靜慮林、解脫園的官方頻道自動更新。</p>
+  <p class="a2hs" style="margin-top:16px"><a class="btn" href="/app" data-install>📲 加到桌面，隨時打開</a></p>
 </div></div>
 <div id="feed">
 <section><div class="wrap">
@@ -305,6 +309,22 @@ def build():
 </div></section>
 </div>
 ''', '/dhamma')
+
+    # 加到桌面
+    page('/app', '加到手機／電腦桌面', '把網站加到手機或電腦桌面，像 App 一樣點一下就打開，不用下載。', '''
+<section><div class="wrap narrow">
+  <div style="text-align:center"><img src="/icon-192.png" width="96" height="96" alt="Victor 共修圖示" style="display:block;margin:0 auto">
+  <h1 style="margin:10px 0 6px">加到桌面</h1>
+  <p>像 App 一樣點一下就打開「法訊與影片」。<br>免費、不用到商店下載，內容永遠是最新的。</p>
+  <p id="app-done" class="gstat on" hidden>✅ 你現在就是從桌面版打開的</p>
+  <p><button class="btn" data-install id="app-go" hidden>📲 一鍵加到桌面</button></p></div>
+  <p id="app-inapp" class="gstat" hidden>⚠️ 你正在 App 內建的瀏覽器裡（例如 Threads、LINE、Instagram），這裡沒辦法加到桌面。請點右上角或右下角的「⋯」，選「在瀏覽器中打開」，再照下面的步驟做。</p>
+  <div class="card appstep" data-os="ios"><h3>iPhone／iPad</h3><ol><li>用 <b>Safari</b> 打開這個網站</li><li>點「分享」按鈕（方框加向上箭頭；找不到就先點「⋯」）</li><li>往下找到「<b>加入主畫面</b>」</li><li>點右上角「<b>加入</b>」</li></ol></div>
+  <div class="card appstep" data-os="android"><h3>Android 手機</h3><ol><li>用 <b>Chrome</b> 打開這個網站</li><li>點右上角「<b>⋮</b>」</li><li>點「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」</li><li>點「<b>安裝</b>」</li></ol></div>
+  <div class="card appstep" data-os="pc"><h3>電腦（Windows／Mac）</h3><ol><li>用 <b>Chrome</b> 或 <b>Edge</b> 打開這個網站</li><li>點網址列右邊的「<b>安裝</b>」圖示（螢幕加向下箭頭）</li><li>點「<b>安裝</b>」，就會變成獨立視窗</li><li>Mac 的 Safari：上方選單「檔案」→「<b>加入 Dock</b>」</li></ol></div>
+  <p class="small">之後網站更新時，桌面版會自動是最新的，不用重新安裝。想移除時，像一般 App 一樣刪除就好。</p>
+</div></section>
+''')
 
     # 關於
     page('/about', '關於我', 'Victor｜Observer：分享真正的修行，也持續進行免費的生命支持與公益協助。', '''

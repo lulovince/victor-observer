@@ -186,3 +186,23 @@ if (liveCard) {
     if (j.crisis) alert('謝謝你願意寫下來。如果你此刻很難受，請撥安心專線 1925（24 小時）或生命線 1995；有立即危險請撥 119。也可以到「此刻很難受」留言給 Victor。');
   });
 }
+
+// ---------- 桌面版（PWA）：安裝按鈕 ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+const isApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (isApp) document.documentElement.classList.add('isapp');
+let installEvt = null;
+const appGo = document.getElementById('app-go');
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (appGo) appGo.hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; document.documentElement.classList.add('isapp'); if (appGo) appGo.hidden = true; const d = document.getElementById('app-done'); if (d) { d.textContent = '✅ 已加到桌面'; d.hidden = false; } });
+document.querySelectorAll('[data-install]').forEach(b => b.addEventListener('click', async e => {
+  if (!installEvt) return; // 瀏覽器不支援一鍵安裝時，連到 /app 看步驟
+  e.preventDefault(); const ev = installEvt; installEvt = null; ev.prompt(); await ev.userChoice; if (appGo) appGo.hidden = true;
+}));
+if (appGo) {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(ua) ? 'android' : 'pc';
+  const mine = document.querySelector('.appstep[data-os="'+os+'"]'); mine.classList.add('mine'); mine.parentNode.insertBefore(mine, document.querySelector('.appstep'));
+  if (isApp) document.getElementById('app-done').hidden = false;
+  else if (/Barcelona|Threads|Instagram|FBAN|FBAV|Line\//i.test(ua)) document.getElementById('app-inapp').hidden = false;
+}
