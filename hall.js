@@ -17,32 +17,111 @@ const MONK = {x:648, y:478};
 const TEAM = new Set();
 let S = {seats:[], me:null, gm:false, today:0, unread:0}, lastChat = 0, mySeat = null, menuFor = null, dmWith = null, tab = 'chat';
 
+// ---------- 人物：位置、方向、動作 ----------
+const BOW_MS = 3400, WALK_V = .045, TURN_MS = 1600; // 頂禮三拜；經行每毫秒移動量；到端點停一下再轉身
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+const floorPt = p => ({x: clampN(p.x, 60, 1236), y: clampN(p.y, 520, 790)});
+// 回傳 {x,y,mode,k,face,step}；k 是面向隆波的左右偏轉（-1 左 ~ 1 右）
+function pose(s){
+  const m = MATS[s.mat], a = s.act, now = nowS();
+  const home = {x: m.x, y: m.y + 6, mode: 'idle', k: clampN((MONK.x - m.x) / 330, -1, 1)};
+  if (!a) return home;
+  const e = Math.max(0, now - a.t);
+  if (a.k === 'sit') return {...home, mode: 'sit'};
+  if (a.k === 'bow') return e < BOW_MS * 3 ? {...home, mode: 'bow', e: e % BOW_MS / BOW_MS} : home;
+  if (a.k === 'walk') {
+    const dx = a.x2 - a.x1, dy = a.y2 - a.y1, T = Math.hypot(dx, dy) / WALK_V, c = e % (2 * (T + TURN_MS));
+    let f, sg, step = 0;
+    if (c < T) { f = c / T; sg = 1; step = c; }
+    else if (c < T + TURN_MS) { f = 1; sg = c < T + TURN_MS / 2 ? 1 : -1; }
+    else if (c < 2 * T + TURN_MS) { f = 1 - (c - T - TURN_MS) / T; sg = -1; step = c; }
+    else { f = 0; sg = c < 2 * T + 1.5 * TURN_MS ? -1 : 1; }
+    const vx = dx * sg, vy = dy * sg;
+    return {x: a.x1 + dx * f, y: a.y1 + dy * f, mode: 'walk', step, face: Math.abs(vx) > Math.abs(vy) * .8 ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'front' : 'back')};
+  }
+  return home;
+}
+const SKIN = '#e6c09a', HAIR = '#3a2a1a';
+const oval = (x, y, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.3); ctx.fill(); };
+const poly = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); };
+// 從背後看的頭：頭髮為主，朝隆波那一側露出一點臉頰
+function headBack(x, y, k){ oval(x - 7.6, y + 1, 1.8, 2.6, SKIN); oval(x + 7.6, y + 1, 1.8, 2.6, SKIN); oval(x + k*2.4, y + .6, 7.7, 7.9, SKIN); oval(x - k*1.6, y - .8, 8.1, 8.3, HAIR); }
+function figSit(col, k){
+  oval(0, -6, 20, 9, col); oval(-15, -3, 5, 3, 'rgba(0,0,0,.08)'); oval(15, -3, 5, 3, 'rgba(0,0,0,.08)');
+  const br = Math.sin(tick * .035) * .5, t = k * 2;
+  oval(t, -34, 2.8, 4, SKIN);
+  poly([[-12,-8],[12,-8],[11.5,-22],[9.5+t,-33-br],[4+t,-36-br],[-4+t,-36-br],[-9.5+t,-33-br],[-11.5,-22]], col);
+  ctx.strokeStyle = 'rgba(0,0,0,.16)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(t, -34); ctx.quadraticCurveTo(t*.5 - 1, -22, 0, -9); ctx.stroke();
+  poly([[-9.5+t,-33],[-6+t,-35],[10,-13],[11,-9]], 'rgba(0,0,0,.07)');
+  headBack(t*1.4, -43 - br, k);
+}
+function figBow(col, k, e){
+  const sm = v => { v = clampN(v, 0, 1); return v*v*(3 - 2*v); };
+  const d = e < .5 ? sm((e - .22) / .24) : 1 - sm((e - .68) / .22); // 0 跪直合十，1 額頭貼地
+  const hx = k * (3 + 15*d), hy = -49 + 27*d, top = -39 + 21*d;
+  if (d > .35) { oval(hx - 11, hy + 5, 5, 2.4, SKIN); oval(hx + 11, hy + 5, 5, 2.4, SKIN); }
+  if (d > .5) headBack(hx, hy, k);
+  oval(0, -5, 15, 7, col); oval(-5, 0, 4, 2.6, SKIN); oval(5, 0, 4, 2.6, SKIN);
+  const w = 9.5 + 3.5*d, tx = k * (2 + 11*d);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-13, -5); ctx.quadraticCurveTo(-14, (top - 5)/2 - 4, tx - w, top + 4); ctx.quadraticCurveTo(tx, top - 5, tx + w, top + 4); ctx.quadraticCurveTo(14, (top - 5)/2 - 4, 13, -5); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.16)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tx, top); ctx.lineTo(0, -7); ctx.stroke();
+  if (d < .35) { poly([[-9,-34],[-14,-25],[-9,-22]], col); poly([[9,-34],[14,-25],[9,-22]], col); }
+  if (d <= .5) headBack(hx, hy, k);
+}
+function figWalk(col, face, step){
+  const sw = step ? Math.sin(step * .0062) : 0, bob = Math.abs(sw) * 1.1; // 慢步，配合移動速度
+  if (face === 'left' || face === 'right') {
+    const q = face === 'right' ? 1 : -1; ctx.scale(q, 1);
+    oval(sw*7 + 1.5, -1, 4.6, 2.4, SKIN); oval(-sw*7 + 1.5, -1.4, 4.6, 2.4, SKIN);
+    poly([[-6,-49-bob],[5,-49-bob],[7.5 + Math.max(0, sw)*3,-4],[-7.5 - Math.max(0, -sw)*3,-4]], col);
+    poly([[-5,-46-bob],[2,-46-bob],[7,-31-bob],[3,-28-bob]], 'rgba(0,0,0,.1)'); oval(7.5, -29.5-bob, 3, 2.3, SKIN);
+    oval(-.6, -58.8-bob, 8.1, 8.4, HAIR); oval(3.2, -56.8-bob, 5, 6.2, SKIN); oval(-1.6, -56.6-bob, 1.7, 2.4, SKIN);
+    ctx.strokeStyle = '#6a4a30'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(4, -57-bob); ctx.lineTo(7, -56.6-bob); ctx.stroke();
+    return;
+  }
+  oval(-5, -1 - Math.max(0, sw)*3, 4, 2.6, SKIN); oval(5, -1 - Math.max(0, -sw)*3, 4, 2.6, SKIN);
+  poly([[-9.5,-48-bob],[-4,-51-bob],[4,-51-bob],[9.5,-48-bob],[11,-4],[-11,-4]], col);
+  if (face === 'back') { poly([[-9,-47-bob],[-5,-49-bob],[9.5,-20],[10,-14]], 'rgba(0,0,0,.08)'); headBack(0, -58-bob, 0); }
+  else {
+    poly([[-9,-46-bob],[-5,-48-bob],[5,-30-bob],[2,-27-bob]], 'rgba(0,0,0,.1)'); poly([[9,-46-bob],[5,-48-bob],[-5,-30-bob],[-2,-27-bob]], 'rgba(0,0,0,.1)'); oval(0, -29-bob, 5, 2.8, SKIN);
+    oval(0, -58-bob, 7.8, 8, SKIN); ctx.fillStyle = HAIR; ctx.beginPath(); ctx.arc(0, -60-bob, 8.1, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#6a4a30'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-5, -57-bob); ctx.lineTo(-2, -57-bob); ctx.moveTo(2, -57-bob); ctx.lineTo(5, -57-bob); ctx.stroke();
+  }
+}
 function person(s){
-  const m = MATS[s.mat]; if (!m) return; const x = m.x, y = m.y + 6, col = COLORS[s.color % 7];
-  ctx.save(); ctx.translate(x, y); ctx.scale(1.25, 1.25); ctx.translate(-x, -y);
-  const g = ctx.createRadialGradient(x, y-26, 4, x, y-26, 42 + 4*Math.sin(tick*.04 + s.mat)); g.addColorStop(0,'rgba(255,236,170,.45)'); g.addColorStop(1,'rgba(255,236,170,0)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y-26, 48, 0, 6.3); ctx.fill();
-  ctx.fillStyle = 'rgba(60,40,20,.25)'; ctx.beginPath(); ctx.ellipse(x, y+2, 22, 6, 0, 0, 6.3); ctx.fill();
-  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y-6, 20, 9, 0, 0, 6.3); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(x-12, y-10); ctx.lineTo(x+12, y-10); ctx.lineTo(x+9, y-34); ctx.lineTo(x-9, y-34); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(x-9, y-34, 6, 24);
-  ctx.fillStyle = '#e6c09a'; ctx.beginPath(); ctx.ellipse(x, y-14, 6, 2.6, 0, 0, 6.3); ctx.fill(); ctx.beginPath(); ctx.arc(x, y-42, 8, 0, 6.3); ctx.fill();
-  ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(x, y-45, 8, Math.PI, 0); ctx.fill();
+  const P = s.P, x = P.x, y = P.y, col = COLORS[s.color % 7];
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.25, 1.25);
+  const g = ctx.createRadialGradient(0, -26, 4, 0, -26, 42 + 4*Math.sin(tick*.04 + s.mat)); g.addColorStop(0,'rgba(255,236,170,.45)'); g.addColorStop(1,'rgba(255,236,170,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -26, 48, 0, 6.3); ctx.fill();
+  oval(0, P.mode === 'walk' ? 0 : 2, P.mode === 'walk' ? 14 : 22, P.mode === 'walk' ? 4.5 : 6, 'rgba(60,40,20,.25)');
+  if (P.mode === 'walk') figWalk(col, P.face, P.step); else if (P.mode === 'bow') figBow(col, P.k, P.e); else figSit(col, P.k);
   ctx.restore();
   const mins = Math.floor((Date.now() - s.since) / 60000);
   const nm = (s.gm ? '⭐ ' : '') + (TEAM.has(s.id) ? '🤝 ' : '') + s.nick + '・' + mins + '分';
   ctx.save(); ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.92)';
   ctx.strokeText(nm, x, y+22); ctx.fillStyle = s.gm ? '#a8321e' : (S.me && s.id === S.me.id ? '#1f5fa8' : '#3a2410'); ctx.fillText(nm, x, y+22); ctx.restore();
 }
+const ACT_LABEL = {sit:'🧘 打坐中', walk:'🚶 經行中', bow:'🙇 頂禮中'};
+function pill(t, x, by, h, font, fill, ink){
+  ctx.font = font; const w = Math.min(ctx.measureText(t).width + 18, 240), bx = x - w/2;
+  ctx.fillStyle = fill; ctx.strokeStyle = '#d8a24a'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 10); else ctx.rect(bx, by, w, h); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = ink; ctx.fillText(t, x, by + h - 7);
+}
 function bubble(s){
-  if (!s.status) return; const m = MATS[s.mat]; const x = m.x, y = m.y + 6;
-  ctx.save(); ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
-  const t = s.status.length > 16 ? s.status.slice(0, 16) + '…' : s.status;
-  const w = Math.min(ctx.measureText(t).width + 18, 240), bx = x - w/2, by = y - 96;
-  ctx.fillStyle = 'rgba(255,252,244,.95)'; ctx.strokeStyle = '#d8a24a'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, w, 24, 10); else ctx.rect(bx, by, w, 24); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x-5, by+24); ctx.lineTo(x, by+31); ctx.lineTo(x+5, by+24); ctx.fill();
-  ctx.fillStyle = '#3a2410'; ctx.fillText(t, x, by+17); ctx.restore();
+  const P = s.P, x = P.x; let top = P.y - (P.mode === 'walk' ? 90 : P.mode === 'bow' ? 80 : 71);
+  ctx.save(); ctx.textAlign = 'center';
+  const lb = ACT_LABEL[P.mode];
+  if (lb) { top -= 24; pill(lb, x, top, 22, 'bold 13px sans-serif', 'rgba(60,34,12,.9)', '#ffe9a8'); }
+  if (s.status) { const t = s.status.length > 16 ? s.status.slice(0, 16) + '…' : s.status; pill(t, x, top - 28, 24, '13px sans-serif', 'rgba(255,252,244,.95)', '#3a2410'); }
+  ctx.restore();
+}
+// 選經行路線：picking 時點地板任一處，就在「目前位置」與「點的位置」之間來回
+let picking = false, pickP = null;
+function pathLine(a, b, strong){
+  ctx.save(); ctx.strokeStyle = strong ? '#ffd84d' : 'rgba(255,216,77,.55)'; ctx.lineWidth = strong ? 5 : 3; ctx.setLineDash([12, 9]); ctx.lineDashOffset = strong ? -tick * .5 : 0;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+  [a, b].forEach(p => { ctx.beginPath(); ctx.ellipse(p.x, p.y, strong ? 16 : 9, strong ? 8 : 4.5, 0, 0, 6.3); ctx.stroke(); }); ctx.restore();
 }
 function draw(){
   tick++; ctx.clearRect(0, 0, W, H);
@@ -51,7 +130,11 @@ function draw(){
   ctx.save(); ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,248,225,.95)';
   ctx.strokeText('隆波尊者', MONK.x, MONK.y+30); ctx.fillStyle = '#5a2a08'; ctx.fillText('隆波尊者', MONK.x, MONK.y+30); ctx.restore();
   MATS.forEach((m, i) => { if (!S.seats.find(s => s.mat === i)) { ctx.save(); ctx.globalAlpha = .3 + .2*Math.sin(tick*.05); ctx.strokeStyle = '#fff6d0'; ctx.lineWidth = 2; ctx.setLineDash([6,5]); ctx.strokeRect(m.x-38, m.y-20, 76, 40); ctx.restore(); } });
-  S.seats.forEach(person); S.seats.forEach(bubble);
+  const L = S.seats.filter(s => MATS[s.mat]); L.forEach(s => { s.P = pose(s); }); L.sort((a, b) => a.P.y - b.P.y);
+  const mine = mySeat && L.find(s => s.id === mySeat.id);
+  if (mine && mine.act && mine.act.k === 'walk' && !picking) pathLine({x: mine.act.x1, y: mine.act.y1}, {x: mine.act.x2, y: mine.act.y2});
+  if (mine && picking) pathLine(mine.P, pickP || mine.P, true);
+  L.forEach(person); L.forEach(bubble);
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
@@ -108,27 +191,58 @@ $('#h-form').addEventListener('submit', async e => {
 function renderBar(){
   const bar = $('#sitbar');
   if (!S.me) { bar.dataset.k = 'guest'; bar.innerHTML = '<span>想一起共修？</span><a class="hbtn" href="/login">登入後入座</a>'; return; }
+  if (!mySeat && picking) setPick(false);
   if (!mySeat) { if (bar.dataset.k !== 'free') { bar.dataset.k = 'free'; bar.innerHTML = '<span>點一個空的坐墊入座</span><button class="hbtn ghost" id="h-jr">📔 我的日記</button>'; $('#h-jr').onclick = () => Journal.open(S.me.id, S.me.nick); } return; }
   if (bar.dataset.k !== 'sit') {
     bar.dataset.k = 'sit';
-    bar.innerHTML = '<span id="h-timer">🧘 00:00</span><input id="h-status" maxlength="40" placeholder="寫下你的狀態，例如：今天練習經行"><button class="hbtn" id="h-st">更新狀態</button><button class="hbtn ghost" id="h-jr">📔 日記</button><button class="hbtn ghost" id="h-stand">起座</button>';
+    bar.innerHTML = '<span id="h-timer">🧘 00:00</span><input id="h-status" maxlength="40" placeholder="寫下你的狀態，例如：今天練習經行"><button class="hbtn" id="h-st">更新狀態</button><span class="hacts"><button class="hbtn act" data-act="bow"><kbd>1</kbd>🙇 頂禮</button><button class="hbtn act" data-act="sit"><kbd>2</kbd>🧘 打坐</button><button class="hbtn act" data-act="walk"><kbd>3</kbd>🚶 經行</button><button class="hbtn ghost" id="h-jr">📔 日記</button><button class="hbtn ghost" id="h-stand">起座</button></span>';
+    bar.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { b.blur(); doAct(b.dataset.act); });
     $('#h-jr').onclick = () => Journal.open(S.me.id, S.me.nick);
     $('#h-status').value = S.me.status || '';
     $('#h-st').onclick = async () => { try { const j = await api('/api/hall/status', {status: $('#h-status').value}); if (j.crisis) crisis(); toast('狀態已更新'); poll(); } catch (e) { toast(e.message, true); } };
     $('#h-status').addEventListener('keydown', e => { if (e.key === 'Enter') $('#h-st').click(); });
     $('#h-stand').onclick = async () => { await api('/api/hall/stand', {}); toast('🙏 起座，隨喜你的用功'); poll(); };
   }
+  const md = pose(mySeat).mode; bar.querySelectorAll('[data-act]').forEach(b => b.classList.toggle('on', picking ? b.dataset.act === 'walk' : b.dataset.act === md));
   const sec = Math.floor((Date.now() - mySeat.since) / 1000);
   $('#h-timer').textContent = '🧘 ' + String(Math.floor(sec/3600)).padStart(2,'0') + ':' + String(Math.floor(sec/60)%60).padStart(2,'0') + ':' + String(sec%60).padStart(2,'0');
 }
 setInterval(() => { if (mySeat && $('#h-timer')) renderBar(); }, 1000);
+
+// ---------- 動作：1 頂禮、2 打坐、3 經行 ----------
+function setPick(on){ picking = on; pickP = null; $('#h-pick').hidden = !on; $('.hstage').classList.toggle('picking', on); if (mySeat) renderBar(); }
+async function sendAct(body){
+  try { const j = await api('/api/hall/act', body); if (mySeat) mySeat.act = {k: body.act, t: j.t, x1: body.x1, y1: body.y1, x2: body.x2, y2: body.y2}; renderBar(); }
+  catch (e) { toast(e.message, true); }
+}
+function doAct(k){
+  if (!S.me) return needLogin();
+  if (!mySeat) return toast('請先點一個坐墊入座', true);
+  if (k === 'walk') { setPick(!picking); if (picking) cv.scrollIntoView({block:'nearest', behavior:'smooth'}); return; }
+  setPick(false); sendAct({act: k});
+}
+$('#h-pick').onclick = () => setPick(false);
+cv.addEventListener('pointermove', e => { if (picking) pickP = floorPt(pos(e)); });
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === 'Escape' && picking) return setPick(false);
+  const k = {1:'bow', 2:'sit', 3:'walk'}[e.key]; if (!k || !mySeat) return;
+  if ([...document.querySelectorAll('.hmodal,.jmodal')].some(m => getComputedStyle(m).display !== 'none')) return;
+  e.preventDefault(); doAct(k);
+});
 window.addEventListener('pagehide', () => { if (mySeat) navigator.sendBeacon('/api/hall/stand', new Blob(['{}'], {type:'application/json'})); });
 
 function pos(e){ const r = cv.getBoundingClientRect(); return {x:(e.clientX - r.left) * W / r.width, y:(e.clientY - r.top) * H / r.height}; }
-function hitSeat(p){ return S.seats.find(s => { const m = MATS[s.mat]; return Math.abs(p.x - m.x) < 36 && p.y > m.y - 70 && p.y < m.y + 30; }); }
+function hitSeat(p){ return S.seats.find(s => { const P = pose(s); return Math.abs(p.x - P.x) < 36 && p.y > P.y - 78 && p.y < P.y + 24; }); }
 function hitMat(p){ return MATS.findIndex(m => Math.abs(p.x - m.x) < 42 && Math.abs(p.y - m.y) < 24); }
 cv.addEventListener('click', async e => {
   closeMenu(); const p = pos(e);
+  if (picking) {
+    if (!mySeat) return setPick(false);
+    const a = floorPt(pose(mySeat)), b = floorPt(p);
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 60) return toast('再點遠一點的地板 🙏', true);
+    setPick(false); return sendAct({act:'walk', x1: Math.round(a.x), y1: Math.round(a.y), x2: Math.round(b.x), y2: Math.round(b.y)});
+  }
   if (Math.abs(p.x - MONK.x) < 70 && p.y > MONK.y - 120 && p.y < MONK.y + 36) return teach(0);
   const s = hitSeat(p); if (s) return (S.me && s.id === S.me.id) ? Journal.open(s.id, s.nick) : openMenu(s.id, s.nick, e.clientX, e.clientY);
   const i = hitMat(p); if (i < 0) return;
@@ -136,7 +250,7 @@ cv.addEventListener('click', async e => {
   try { await api('/api/hall/sit', {mat: i}); await poll(); } catch (err) { toast(err.message, true); }
 });
 cv.addEventListener('contextmenu', e => { const s = hitSeat(pos(e)); if (s) { e.preventDefault(); openMenu(s.id, s.nick, e.clientX, e.clientY); } });
-let lp = null; cv.addEventListener('touchstart', e => { const t = e.touches[0]; lp = setTimeout(() => { const s = hitSeat(pos(t)); if (s) openMenu(s.id, s.nick, t.clientX, t.clientY); }, 550); }, {passive:true});
+let lp = null; cv.addEventListener('touchstart', e => { const t = e.touches[0]; if (picking) return; lp = setTimeout(() => { const s = hitSeat(pos(t)); if (s) openMenu(s.id, s.nick, t.clientX, t.clientY); }, 550); }, {passive:true});
 ['touchend','touchmove'].forEach(ev => cv.addEventListener(ev, () => clearTimeout(lp), {passive:true}));
 
 // ---------- 右鍵選單 ----------
@@ -257,8 +371,9 @@ let PT = null, INV = [], SKEW = 0, RING = null, seenInv = new Set(), alarmHash =
 const SELF_ACK = 'vo_ack';
 const localAcked = a => localStorage.getItem(SELF_ACK) === PT.id + ':' + a.ver;
 function alarmData(j){
+  const sk = j.now ? j.now - Date.now() : 0; if (Math.abs(sk - SKEW) > 400) SKEW = sk; // 小誤差不調整，經行才不會抖動
   if (!S.me) return;
-  SKEW = j.now ? j.now - Date.now() : 0; PT = j.party; INV = j.invites || [];
+  PT = j.party; INV = j.invites || [];
   TEAM.clear(); if (PT && PT.members.length > 1) PT.members.forEach(m => { if (m.id !== S.me.id) TEAM.add(m.id); });
   INV.forEach(i => { const k = i.party + ':' + i.id; if (!seenInv.has(k)) { seenInv.add(k); toast('🤝 ' + i.nick + ' 邀請你一起共修，到「⏰ 鬧鐘」分頁接受'); } });
   $('#t-al').innerHTML = '⏰ 鬧鐘' + (INV.length ? ' <span class="badge">' + INV.length + '</span>' : '');

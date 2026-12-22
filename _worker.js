@@ -141,6 +141,7 @@ async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS profiles(sub TEXT PRIMARY KEY, email TEXT, nick TEXT, bio TEXT DEFAULT '', status TEXT DEFAULT '', video_url TEXT DEFAULT '', video_title TEXT DEFAULT '', color INTEGER DEFAULT 0, total_sec INTEGER DEFAULT 0, days INTEGER DEFAULT 0, last_day TEXT DEFAULT '', created INTEGER, muted_until INTEGER DEFAULT 0, banned INTEGER DEFAULT 0)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS seat_act(sub TEXT PRIMARY KEY, act TEXT, x1 INTEGER, y1 INTEGER, x2 INTEGER, y2 INTEGER, t INTEGER)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS seats(mat INTEGER PRIMARY KEY, sub TEXT UNIQUE, since INTEGER, last_seen INTEGER)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, sub TEXT, nick TEXT, text TEXT, ts INTEGER, kind TEXT DEFAULT 'msg', deleted INTEGER DEFAULT 0)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS dms(id INTEGER PRIMARY KEY AUTOINCREMENT, f TEXT, t TEXT, text TEXT, ts INTEGER, read INTEGER DEFAULT 0)`),
@@ -370,8 +371,8 @@ async function hallApi(req, env, url, user, ctx) {
     await sweepSeats(db);
     if (user) await db.prepare('UPDATE seats SET last_seen=? WHERE sub=?').bind(Date.now(), user.sub).run();
     const gms = await gmSubs(db);
-    const seats = (await db.prepare('SELECT s.mat,s.sub,s.since,p.nick,p.status,p.color FROM seats s JOIN profiles p ON p.sub=s.sub').all()).results
-      .map(s => ({ mat: s.mat, id: s.sub, since: s.since, nick: s.nick, status: s.status, color: s.color, gm: gms.includes(s.sub) }));
+    const seats = (await db.prepare('SELECT s.mat,s.sub,s.since,p.nick,p.status,p.color,a.act,a.x1,a.y1,a.x2,a.y2,a.t FROM seats s JOIN profiles p ON p.sub=s.sub LEFT JOIN seat_act a ON a.sub=s.sub AND a.t>=s.since').all()).results
+      .map(s => ({ act: s.act ? { k: s.act, t: s.t, ...(s.act === 'walk' ? { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 } : {}) } : null, mat: s.mat, id: s.sub, since: s.since, nick: s.nick, status: s.status, color: s.color, gm: gms.includes(s.sub) }));
     const c = Math.max(0, parseInt(url.searchParams.get('c') || '0', 10));
     let chat = c
       ? (await db.prepare('SELECT id,sub,nick,text,ts,kind FROM chat WHERE id>? AND deleted=0 ORDER BY id ASC LIMIT 100').bind(c).all()).results
@@ -394,10 +395,24 @@ async function hallApi(req, env, url, user, ctx) {
     const taken = await db.prepare('SELECT sub FROM seats WHERE mat=?').bind(mat).first();
     if (taken && taken.sub !== user.sub) return json({ error: '這個坐墊有人了' }, 409);
     const cur = await db.prepare('SELECT * FROM seats WHERE sub=?').bind(user.sub).first();
-    if (cur) { await db.prepare('UPDATE seats SET mat=? WHERE sub=?').bind(mat, user.sub).run(); return json({ ok: true }); }
+    if (cur) { await db.batch([db.prepare('UPDATE seats SET mat=? WHERE sub=?').bind(mat, user.sub), db.prepare('DELETE FROM seat_act WHERE sub=?').bind(user.sub)]); return json({ ok: true }); }
     await db.prepare('INSERT INTO seats(mat,sub,since,last_seen) VALUES(?,?,?,?)').bind(mat, user.sub, Date.now(), Date.now()).run();
     await sysMsg(db, '🪷 ' + me.nick + ' 入座，開始共修');
     return json({ ok: true });
+  }
+  // 動作：bow 頂禮、sit 打坐、walk 經行（在兩點間來回）
+  if (p === '/api/hall/act' && m === 'POST') {
+    if (!user) return needLogin();
+    const act = String(body.act || '');
+    if (!['bow', 'sit', 'walk'].includes(act)) return json({ error: '無效的動作' }, 400);
+    if (!await db.prepare('SELECT 1 FROM seats WHERE sub=?').bind(user.sub).first()) return json({ error: '請先點一個坐墊入座' }, 409);
+    if (tooFast(user.sub + ':act', 500)) return json({ error: '太快了，慢慢來 🙏' }, 429);
+    const px = v => Math.max(60, Math.min(1236, Math.round(+v || 0))), py = v => Math.max(520, Math.min(790, Math.round(+v || 0)));
+    const w = act === 'walk' ? [px(body.x1), py(body.y1), px(body.x2), py(body.y2)] : [0, 0, 0, 0];
+    if (act === 'walk' && Math.hypot(w[2] - w[0], w[3] - w[1]) < 60) return json({ error: '兩端太近了，請點遠一點的地方' }, 400);
+    const t = Date.now();
+    await db.prepare('INSERT OR REPLACE INTO seat_act(sub,act,x1,y1,x2,y2,t) VALUES(?,?,?,?,?,?,?)').bind(user.sub, act, ...w, t).run();
+    return json({ ok: true, t });
   }
   if (p === '/api/hall/stand' && m === 'POST') {
     if (!user) return needLogin();

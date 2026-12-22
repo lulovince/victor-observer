@@ -5,7 +5,7 @@ import html, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '7'
+VER = '8'
 E = html.escape
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
@@ -334,6 +334,7 @@ def build():
   <div class="hstage">
     <canvas id="hcv" width="1296" height="816" aria-label="解脫園寺共修堂"></canvas>
     <div class="hhud"><span class="hpill">🪷 線上共修堂・解脫園寺</span><span class="hpill">🧘 此刻 <b id="h-count">0</b> 人共修</span><span class="hpill">今日共修 <b id="h-today">0</b> 分鐘</span><a class="hpill alpill" id="h-merit">🙏 迴向文</a><a class="hpill alpill" id="h-chant">📿 早晚課</a><a class="hpill alpill" id="h-alarm" hidden></a></div>
+    <button class="hpick" id="h-pick" hidden>👆 點地板任一處，就會在那裡和你現在的位置之間來回經行　✕ 取消</button>
     <div class="sitbar" id="sitbar"><span>讀取中…</span></div>
   </div>
   <div class="hside">
