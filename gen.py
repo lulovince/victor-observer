@@ -631,6 +631,7 @@ def build():
 if __name__ == '__main__':
     build()
     SITEMAP.append(('/class', UPDATED))
+    SITEMAP.append(('/class2', '2026-12-26'))
     (ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{SITE}{p}</loc><lastmod>{d}</lastmod></url>\n' for p, d in SITEMAP) + '</urlset>\n', encoding='utf-8')
     posts = [(p, t, d, UPDATED) for p, t, d, _ in LEARN_EXTRA] + [('/' + a['slug'], a['title'], a['summary'], a['date']) for a in load_articles()]
     from datetime import datetime
