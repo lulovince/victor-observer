@@ -9,7 +9,7 @@ VER = '11'
 E = html.escape
 UPDATED = '2026-12-22'   # 內容有改時更新，會寫進 sitemap
 LEARN_EXTRA = [('/know-the-mind','心是什麼？五個小實驗，認識自己的心','從這裡開始最好懂：一到兩分鐘的小實驗，自己看見心','入門'),
-               ('/faq','打坐修行，新手常見問題','昏沉、雜念、頭脹、要坐多久，一次回答','問答'),
+               ('/faq','打坐修行，新手常見問題','怎樣算心跑掉、怎麼更快知道、昏沉、頭脹，一次回答','問答'),
                ('/dedication','南傳迴向文：滴水功德回向','精簡版全文，什麼時候念、怎麼念','課誦')]
 SITEMAP = []
 PERSON = {'@type':'Person','@id':SITE+'/about#victor','name':'Victor','alternateName':'victor.observer','url':SITE+'/about','sameAs':['https://www.threads.com/@victor.observer'],
@@ -35,7 +35,7 @@ HOTLINES = '''<div class="hotlines">
 <p class="small">不在台灣？請撥打你所在地的緊急電話。</p>'''
 
 SEO = {'/': '只要活著，就還有希望｜Victor 修行教學、線上共修、生命陪伴', '/now': '活著好累、不想活了怎麼辦？先給自己三分鐘', '/dhamma': '隆波帕默尊者直播時間、最新法談影片與線上禪修報名', '/hall': '線上共修堂：免費線上打坐、經行，和大家一起修行', '/learn': '修行方法入門：覺性、經行、觀心，從日常開始', '/one-on-one': '免費一對一修行交流，零經驗也可以', '/wallpaper': '禪意修行手機桌布免費下載、隆波帕默尊者法語桌布', '/about': '關於 Victor（@victor.observer）', '/learn-01-daily-awareness': '覺性是什麼？日常生活中培養覺性的方法', '/learn-02-walking': '經行怎麼走？經行要領三原則與 6 種常見體驗', '/learn-03-enlightenment': '我開悟了嗎？渴望開悟的人請先讀這篇', '/learn-04-buddha-anatta': '開悟是什麼？佛、阿羅漢與無我的意思', '/learn-05-start': '修行怎麼開始？修行不難，難在不修行的人', '/know-the-mind': '心是什麼？五個小實驗，認識自己的心', '/faq': '打坐昏沉、雜念多怎麼辦？修行新手常見問題', '/dedication': '南傳迴向文全文：滴水功德回向怎麼念、什麼時候念'}
-DESC = {'/':'想不開的時候，這裡有人陪你；想修行的時候，這裡有方法。Victor 免費分享覺性修行教學、線上共修堂、每週直播問答與一對一交流。','/know-the-mind':'心就是那個知道的。用聽聲音、數念頭跑掉、翻手、看情緒、當觀眾五個小實驗，每個一到兩分鐘，自己看見心，再開始每天的練習。','/faq':'打坐昏沉、雜念多、頭脹胸悶怎麼辦？新手每天要坐多久、一定要盤腿嗎、有憂鬱症可以打坐嗎？修行新手最常問的 13 個問題一次回答。','/dedication':'南傳滴水功德回向文精簡版全文，說明迴向是什麼意思、什麼時候念、怎麼念，以及時間很短時的一句迴向。','/dhamma': '隆波帕默尊者每週六、日上午 10:00（台灣時間）法談直播，附中文同聲翻譯。這裡每小時更新靜慮林、解脫園最新影片、法訊，以及每月線上禪修指導報名時間。', '/now': '活著好累、很想消失的時候，先不用做決定。這裡有三分鐘穩住自己的方法、24 小時求助專線 1925 與 1995，也可以匿名留言給 Victor。', '/hall': '免費的線上共修堂：在解脫園寺場景入座打坐、頂禮、經行，有共修計時、組隊鬧鐘、修行日記，隨時都能和大家一起用功。', '/learn': '從日常開始的修行方法：認識心、培養覺性、經行三原則、新手常見問題、開悟的盲點。沒有修行背景也能做。', '/one-on-one': '免費一對一線上修行交流，語音約一小時，每天一個名額，零經驗也可以。帶你認識心、設計每天做得到的練習。', '/about': 'Victor（Threads @victor.observer）分享源自學習隆波帕默尊者的覺性修行，並提供免費一對一修行交流與生命支持。', '/learn-01-daily-awareness': '覺性不是平靜，也不是專注，而是知道心和身體正在做什麼。從觀心跑掉、觀情緒生起到每天 3 個練習，任何人都能做。', '/learn-02-walking': '經行的核心是走路時，知道自己正在走路。三原則：不緊盯、不刻意聚焦、不干預身心，並說明經行時的 6 種常見體驗。', '/learn-03-enlightenment': '只要還想知道「我是不是開悟了」，那個「我」就還在。與其找驗證，不如把時間花在真正有價值的練習上。', '/learn-04-buddha-anatta': '佛是完全覺悟者，阿羅漢是依佛陀方法走到終點的人。用白話說明無明、無我，以及開悟為什麼不是只有一次。', '/learn-05-start': '修行像訓練一門技術：打好地基、調整生活方式，把修行融入日常，讓賺錢、生活、修行取得動態平衡。'}
+DESC = {'/':'想不開的時候，這裡有人陪你；想修行的時候，這裡有方法。Victor 免費分享覺性修行教學、線上共修堂、每週直播問答與一對一交流。','/know-the-mind':'心就是那個知道的。用聽聲音、數念頭跑掉、翻手、看情緒、當觀眾五個小實驗，每個一到兩分鐘，自己看見心，再開始每天的練習。','/faq':'怎樣算心跑掉、怎麼更快知道？打坐昏沉、頭脹胸悶怎麼辦、每天要坐多久、有憂鬱症可以打坐嗎？修行新手最常問的 16 個問題一次回答。','/dedication':'南傳滴水功德回向文精簡版全文，說明迴向是什麼意思、什麼時候念、怎麼念，以及時間很短時的一句迴向。','/dhamma': '隆波帕默尊者每週六、日上午 10:00（台灣時間）法談直播，附中文同聲翻譯。這裡每小時更新靜慮林、解脫園最新影片、法訊，以及每月線上禪修指導報名時間。', '/now': '活著好累、很想消失的時候，先不用做決定。這裡有三分鐘穩住自己的方法、24 小時求助專線 1925 與 1995，也可以匿名留言給 Victor。', '/hall': '免費的線上共修堂：在解脫園寺場景入座打坐、頂禮、經行，有共修計時、組隊鬧鐘、修行日記，隨時都能和大家一起用功。', '/learn': '從日常開始的修行方法：認識心、培養覺性、經行三原則、新手常見問題、開悟的盲點。沒有修行背景也能做。', '/one-on-one': '免費一對一線上修行交流，語音約一小時，每天一個名額，零經驗也可以。帶你認識心、設計每天做得到的練習。', '/about': 'Victor（Threads @victor.observer）分享源自學習隆波帕默尊者的覺性修行，並提供免費一對一修行交流與生命支持。', '/learn-01-daily-awareness': '覺性不是平靜，也不是專注，而是知道心和身體正在做什麼。從觀心跑掉、觀情緒生起到每天 3 個練習，任何人都能做。', '/learn-02-walking': '經行的核心是走路時，知道自己正在走路。三原則：不緊盯、不刻意聚焦、不干預身心，並說明經行時的 6 種常見體驗。', '/learn-03-enlightenment': '只要還想知道「我是不是開悟了」，那個「我」就還在。與其找驗證，不如把時間花在真正有價值的練習上。', '/learn-04-buddha-anatta': '佛是完全覺悟者，阿羅漢是依佛陀方法走到終點的人。用白話說明無明、無我，以及開悟為什麼不是只有一次。', '/learn-05-start': '修行像訓練一門技術：打好地基、調整生活方式，把修行融入日常，讓賺錢、生活、修行取得動態平衡。'}
 
 def page(path, title, desc, body, active='', extra_js='', noindex=False, seo='', ld=None, date=UPDATED, crumb=None):
     menu = ''.join(f'<a href="{u}"{" class=on" if u == active else ""}>{t}</a>' for u, t in MENU)
@@ -272,6 +272,7 @@ def build():
 
     # 新增教學頁
     for path, title, summary, level in LEARN_EXTRA:
+        upd = {'/faq': '2026-12-26'}.get(path, UPDATED)
         if path == '/dedication':
             merit = re.search(r'(<p class="small" style="margin:6px 0 10px;color:#e9d3a8">[先]念.*?Sàdhu！</p>)', pathlib.Path(__file__).read_text(encoding='utf-8'), re.S)[1]
             merit = re.sub(r' style="[^"]*"', '', merit)
@@ -287,14 +288,14 @@ def build():
   <article class="post">
     <div class="tag">{level}</div>
     <h1>{E(title)}</h1>
-    <div class="meta"><a href="/about" rel="author">Victor</a>・<time datetime="{UPDATED}">{UPDATED}</time></div>
+    <div class="meta"><a href="/about" rel="author">Victor</a>・<time datetime="{upd}">{upd}</time></div>
     {body}
     {SHARE}
     <p class="small">以上源自我學習隆波帕默尊者教導的整理，若有錯誤是我個人理解的問題，請以<a href="/dhamma">尊者的法談</a>為準。這裡的內容不能取代醫療與心理專業。</p>
   </article>
   {RELATED}
 </div>
-''', '/learn', ld=[article_ld(path, title, UPDATED)], crumb=[('修行教學','/learn')])
+''', '/learn', ld=[article_ld(path, title, UPDATED) | {'dateModified': upd}], date=upd, crumb=[('修行教學','/learn')])
 
     # 一對一
     page('/one-on-one', '一對一修行交流', '回饋世間時間：每天一個名額，線上語音約一小時，免費。', f'''
