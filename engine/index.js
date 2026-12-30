@@ -264,9 +264,9 @@ export class Engine extends DurableObject {
   }
   async mail(id) {
     const p = this.q('SELECT * FROM post WHERE id=?', id)[0], s = JSON.parse(p.summary), site = SITE;
-    const body = { 法談: p.title, 這場在講什麼: s.hook }; s.points.forEach((x, i) => body[`重點 ${i + 1}`] = `${x.title}：${x.detail}`);
-    if (p.video) body['觀看影片'] = 'https://www.youtube.com/watch?v=' + p.video; body['閱讀全文'] = site + '/talks#p/' + p.id;
-    await sendMail(this.env, '【每日法談】' + p.title, body);
+    const body = { 法談: p.title }; const pts = { 這場在講什麼: s.hook }; s.points.forEach((x, i) => pts[`重點 ${i + 1}`] = `${x.title}：${x.detail}`);
+    body['看此篇法談完整逐字稿'] = site + '/talks#p/' + p.id; if (p.video) body['觀看影片'] = 'https://www.youtube.com/watch?v=' + p.video;
+    await sendMail(this.env, '【每日法談】' + p.title, { ...body, ...pts });
     this.q('UPDATE post SET mailed=1 WHERE id=?', id); this.set('mailError', null);
   }
 
@@ -336,10 +336,10 @@ export class Engine extends DurableObject {
       if (s) { const like = '%' + tw(s).replace(/[\\%_]/g, '\\$&') + '%'; w += ` AND (title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\'${full ? ` OR text LIKE ? ESCAPE '\\'` : ''})`; a.push(like, like); if (full) a.push(like); }
       if (/^\d{4}(-\d\d)?(-\d\d)?$/.test(day)) { w += ' AND date LIKE ?'; a.push(day + '%'); }
       const rows = this.q(`SELECT id,title,date,dur,video,vsrc,summary,done,pub,kind,src,page FROM post WHERE ${w} ORDER BY done DESC LIMIT 21 OFFSET ?`, ...a, off);
-      return json({ full, more: rows.length > 20, list: rows.slice(0, 20).map(r => ({ ...r, summary: JSON.parse(r.summary) })) });
+      return json({ full, open: c.fulltext, more: rows.length > 20, list: rows.slice(0, 20).map(r => ({ ...r, summary: JSON.parse(r.summary) })) });
     }
     let m = p.match(/^\/api\/post\/(\d+)$/);
-    if (m && !post) { const r = this.q(`SELECT id,title,date,dur,video,vtitle,vsrc,page,summary,text,done,pub,kind,src,status FROM post WHERE id=? AND summary!=''${u.gm ? '' : ' AND pub=1'}`, +m[1])[0]; if (!r) return json({ error: '找不到這篇' }, 404); return json({ ...r, summary: JSON.parse(r.summary), text: full ? JSON.parse(r.text) : null }); }
+    if (m && !post) { const r = this.q(`SELECT id,title,date,dur,video,vtitle,vsrc,page,summary,text,done,pub,kind,src,status FROM post WHERE id=? AND summary!=''${u.gm ? '' : ' AND pub=1'}`, +m[1])[0]; if (!r) return json({ error: '找不到這篇' }, 404); return json({ ...r, open: c.fulltext, summary: JSON.parse(r.summary), text: full ? JSON.parse(r.text) : null }); }
 
     if (!p.startsWith('/api/gm/')) return json({ error: '找不到' }, 404); if (!u.gm) return json({ error: '沒有權限' }, 403);
     if (p === '/api/gm/state') return json({
