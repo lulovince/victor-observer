@@ -237,6 +237,23 @@ async function partyState(db, sub) {
   return { party: { id: pt.id, leader: pt.leader, members, pending, alarm: pt.alarm_at ? { at: pt.alarm_at, sound: pt.sound, repeat: pt.repeat_sec, label: pt.label, ver: pt.ver } : null }, invites };
 }
 
+// 留言通知：交給 victor-talks 引擎寄到 Victor 的信箱，成功才標記 mailed
+async function mailMessage(env, db, x) {
+  try {
+    const d = x.data, late = Date.now() - x.ts > 600e3, mail = Object.values(d).join(' ').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];
+    const subject = (x.kind === 'one' ? '【網站申請】一對一修行交流' : '【網站留言】生命支持') + (x.crisis ? '（⚠ 想不開）' : '') + (d['稱呼'] ? '｜' + d['稱呼'] : '') + (late ? '（補寄）' : '');
+    const rows = { ...d, 留言時間: new Date(x.ts).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }), 到GM面板處理: SITE_ORIGIN + '/gm' };
+    const r = await env.TALKS.fetch('https://talks/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject, rows, replyTo: mail }), signal: AbortSignal.timeout(25000) });
+    if (r.ok) await db.prepare('UPDATE messages SET mailed=1 WHERE id=?').bind(x.id).run(); else console.log('mail failed', await r.text());
+    return r.ok;
+  } catch (e) { console.log('mail failed', e.message); return false; }
+}
+// 補寄之前沒寄成功、也還沒處理的留言
+async function retryMail(env, db) {
+  const l = (await db.prepare('SELECT * FROM messages WHERE mailed=0 AND handled=0 AND ts<? ORDER BY id LIMIT 5').bind(Date.now() - 60e3).all()).results;
+  for (const x of l) if (!await mailMessage(env, db, { ...x, data: JSON.parse(x.data || '{}') })) break;
+}
+
 async function hallApi(req, env, url, user, ctx) {
   const db = env.HDB; if (!db) return json({ error: '資料庫尚未設定' }, 503);
   await ensureSchema(db);
@@ -545,7 +562,7 @@ async function hallApi(req, env, url, user, ctx) {
   }
 
 
-  // ---- 網站留言／一對一申請：存進資料庫（GM 面板看得到），再轉寄到信箱 ----
+  // ---- 網站留言／一對一申請：存進資料庫（GM 面板看得到），再寄通知到信箱 ----
   if (p === '/api/contact' && m === 'POST') {
     const kind = body.kind === 'one' ? 'one' : 'now';
     if (body._honey) return json({ ok: true });
@@ -558,9 +575,7 @@ async function hallApi(req, env, url, user, ctx) {
     const crisis = CRISIS_RE.test(all) || data['目前狀態'] === '有想不開的念頭';
     const r = await db.prepare('INSERT INTO messages(kind,data,sub,crisis,ts) VALUES(?,?,?,?,?)').bind(kind, JSON.stringify(data), user ? user.sub : '', crisis ? 1 : 0, Date.now()).run();
     const id = r.meta.last_row_id;
-    const subject = (kind === 'one' ? '【網站申請】一對一修行交流' : '【網站留言】生命支持') + (crisis ? '（⚠ 想不開）' : '') + (data['稱呼'] ? '｜' + data['稱呼'] : '');
-    const mail = fetch('https://formsubmit.co/ajax/' + GM_EMAILS[0], { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Origin: SITE_ORIGIN, Referer: SITE_ORIGIN + '/' }, body: JSON.stringify({ ...data, _subject: subject, _template: 'table', _captcha: 'false' }), signal: AbortSignal.timeout(25000) })
-      .then(x => x.ok ? db.prepare('UPDATE messages SET mailed=1 WHERE id=?').bind(id).run() : null).catch(() => {});
+    const mail = mailMessage(env, db, { id, kind, data, crisis, ts: Date.now() });
     if (ctx && ctx.waitUntil) ctx.waitUntil(mail);
     return json({ ok: true, crisis });
   }
@@ -599,6 +614,7 @@ async function hallApi(req, env, url, user, ctx) {
     if (body.act === 'unban') await db.prepare('UPDATE profiles SET banned=0 WHERE sub=?').bind(id).run();
     return json({ ok: true });
   }
+  if (p === '/api/gm/messages' && m === 'GET' && ctx && ctx.waitUntil) ctx.waitUntil(retryMail(env, db).catch(() => {}));
   if (p === '/api/gm/messages' && m === 'GET') return json((await db.prepare('SELECT * FROM messages ORDER BY handled ASC, id DESC LIMIT 200').all()).results.map(x => ({ ...x, data: JSON.parse(x.data || '{}') })));
   if (p === '/api/gm/messages' && m === 'POST') { await db.prepare('UPDATE messages SET handled=? WHERE id=?').bind(body.v ? 1 : 0, body.id | 0).run(); return json({ ok: true }); }
   if (p === '/api/gm/members' && m === 'GET') {

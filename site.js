@@ -1,4 +1,3 @@
-// 表單：寄到 Victor 的信箱（經 FormSubmit 轉寄，網站本身不保存任何資料）
 // 表單：存進網站資料庫（只有 Victor 在 GM 面板看得到），並轉寄到信箱
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
