@@ -5,7 +5,7 @@ import html, json, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '12'
+VER = '13'
 E = html.escape
 UPDATED = '2026-12-22'   # 內容有改時更新，會寫進 sitemap
 LEARN_EXTRA = [('/know-the-mind','心是什麼？五個小實驗，認識自己的心','從這裡開始最好懂：一到兩分鐘的小實驗，自己看見心','入門'),
