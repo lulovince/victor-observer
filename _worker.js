@@ -625,6 +625,16 @@ async function api(req, env, url, ctx) {
     if (user && env.HDB) { try { await ensureSchema(env.HDB); prof = await getProfile(env.HDB, user); } catch (e) {} }
     return json({ user: user && { id: user.sub, email: user.email, name: prof ? prof.nick : user.name, picture: user.picture }, gm: isGM(user), nick: prof && prof.nick });
   }
+  // ---- 每日法談：登入後才能看，轉給 victor-talks 引擎（Service binding：TALKS）----
+  if (p.startsWith('/api/talks/')) {
+    if (!user) return json({ error: '請先登入' }, 401);
+    const gm = isGM(user), sub = p.slice('/api/talks'.length);
+    if (sub.startsWith('/gm/') && !gm) return json({ error: '沒有權限' }, 403);
+    if (!env.TALKS) return json({ error: '每日法談還沒接上，請稍後再試' }, 503);
+    let nick = user.name;
+    if (env.HDB && !gm) { await ensureSchema(env.HDB); const pr = await getProfile(env.HDB, user); if (pr && pr.banned) return json({ error: '此帳號已被停權' }, 403); if (pr) nick = pr.nick; }
+    return env.TALKS.fetch('https://talks/api' + sub + url.search, { method: m, headers: { 'Content-Type': 'application/json', 'X-Talks-User': encodeURIComponent(JSON.stringify({ email: user.email, name: nick, gm })) }, body: m === 'POST' ? await req.text() : undefined });
+  }
   if (/^\/api\/(live|q|q\/vote|u|friends|report|dm|journal|hall\/\w+|contact|gm\/(live|q|reports|chat|member|members|messages))$/.test(p)) {
     const h = await hallApi(req, env, url, user, ctx);
     if (h) return h;
@@ -704,6 +714,7 @@ export default {
       try { return await api(request, env, url, ctx); } catch (e) { return json({ error: '伺服器錯誤' }, 500); }
     }
     // 原始檔不對外提供
+    if (/^\/engine(\/|$)/i.test(url.pathname)) return new Response('Not found', { status: 404 });
     if (/^\/(gen\.py|content-.*\.html|article-.*\.txt|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });
     if (url.pathname === '/' && url.origin === SITE_ORIGIN) ctx.waitUntil(indexNow(env).catch(() => {}));
     const res = await env.ASSETS.fetch(request);

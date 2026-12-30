@@ -5,7 +5,7 @@ import html, json, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT
 SITE = 'https://victor-observer.pages.dev'
-VER = '11'
+VER = '12'
 E = html.escape
 UPDATED = '2026-12-22'   # 內容有改時更新，會寫進 sitemap
 LEARN_EXTRA = [('/know-the-mind','心是什麼？五個小實驗，認識自己的心','從這裡開始最好懂：一到兩分鐘的小實驗，自己看見心','入門'),
@@ -16,7 +16,7 @@ PERSON = {'@type':'Person','@id':SITE+'/about#victor','name':'Victor','alternate
           'description':'分享源自學習隆波帕默尊者的覺性修行，並提供免費的一對一修行交流與生命支持。'}
 
 MENU = [('/now', '此刻很難受'), ('/hall', '🪷 共修堂'), ('/learn', '修行教學'), ('/one-on-one', '一對一交流'),
-        ('/dhamma', '法訊與影片'), ('/about', '關於我')]
+        ('/talks', '每日法談'), ('/dhamma', '法訊與影片'), ('/about', '關於我')]
 
 CRISIS = '''<div class="crisis" role="region" aria-label="求助專線"><div class="wrap">
   <b>此刻有危險或撐不住？請先打電話，有人在：</b>
@@ -542,6 +542,10 @@ def build():
 </div></section>
 ''', '/hall', extra_js=f'<script src="/journal.js?v={VER}" defer></script><script src="/u.js?v={VER}" defer></script>', noindex=True)
 
+    page('/talks', '每日法談', '每天一場靜慮林的隆波帕默尊者法談：先看重點，再決定要不要看完整影片。', '''
+<section class="tk"><div class="wrap narrow" id="talks"><p class="loading">載入中…</p></div><div id="toast" class="toast"></div></section>
+''', '/talks', extra_js=f'<script src="/talks.js?v={VER}" defer></script>', noindex=True)
+
     page('/login', '登入', '登入 Victor 網站帳號', '''
 <section><div class="wrap narrow" style="text-align:center">
   <h1>登入</h1>
@@ -556,7 +560,7 @@ def build():
   <h1>GM 面板</h1>
   <div id="gm-gate"><p class="loading">確認登入中…</p></div>
   <div id="gm-app" hidden>
-    <div class="gm-tabs"><button class="on" data-pane="p-news">公告與活動（<span id="n-count">0</span>）</button><button data-pane="p-msg">留言／申請（<span id="m-count">-</span>）</button><button data-pane="p-live">直播設定</button><button data-pane="p-q">問題（<span id="q-count">-</span>）</button><button data-pane="p-rep">檢舉／危機（<span id="r-count">-</span>）</button><button data-pane="p-users">會員（<span id="u-count">-</span>）</button><a href="/" target="_blank" rel="noopener">看首頁 ↗</a></div>
+    <div class="gm-tabs"><button class="on" data-pane="p-news">公告與活動（<span id="n-count">0</span>）</button><button data-pane="p-talks">每日法談</button><button data-pane="p-msg">留言／申請（<span id="m-count">-</span>）</button><button data-pane="p-live">直播設定</button><button data-pane="p-q">問題（<span id="q-count">-</span>）</button><button data-pane="p-rep">檢舉／危機（<span id="r-count">-</span>）</button><button data-pane="p-users">會員（<span id="u-count">-</span>）</button><a href="/" target="_blank" rel="noopener">看首頁 ↗</a></div>
     <div class="gm-pane" id="p-news">
       <form id="n-form" class="card">
         <h3 id="n-form-title">新增公告／活動</h3>
@@ -578,6 +582,7 @@ def build():
       </form>
       <div id="n-list" class="gm-list"></div>
     </div>
+    <div class="gm-pane tk" id="p-talks" hidden></div>
     <div class="gm-pane" id="p-msg" hidden><p class="small">「此刻很難受」留言與「一對一交流」申請。⚠ 標記是對方選了「有想不開的念頭」或內容有危機字詞。</p><div id="m-list" class="gm-list"></div></div>
     <div class="gm-pane" id="p-live" hidden>
       <form id="l-form" class="card">
@@ -601,7 +606,7 @@ def build():
   </div>
   <div id="toast" class="toast"></div>
 </div></section>
-''', extra_js=f'<script src="/gm.js?v={VER}" defer></script>', noindex=True)
+''', extra_js=f'<script src="/gm.js?v={VER}" defer></script><script src="/gm-talks.js?v={VER}" defer></script>', noindex=True)
 
 
     page('/privacy', '隱私權政策', 'Victor 只要活著就有希望 網站的隱私權政策', '''
@@ -611,7 +616,7 @@ def build():
   <h3>留言與申請表單</h3>
   <p>你在「此刻很難受」或「一對一修行交流」填寫的內容，會存放在網站的資料庫，只有網站管理者（Victor）看得到，並透過 FormSubmit 服務轉寄到 lulofriend@gmail.com。你可以不留真實姓名。</p>
   <h3>帳號登入</h3>
-  <p>登入是選擇性的，使用網站的任何求助與閱讀功能都不需要登入。若你使用 Google 帳號登入，我們只會取得你的名字、Email 與大頭貼，用來辨識帳號與記錄登入時間；在共修堂只會顯示你自己設定的暱稱。這些資料不會用於行銷，也不會提供給第三方。</p>\n  <h3>共修堂、聊天與私訊</h3>\n  <p>你在共修堂的狀態、世界頻道訊息、私訊、個人頁與提問，會存放在網站資料庫。為了保護大家的安全，管理者可以刪除違規訊息、處理檢舉；當訊息中出現可能有自身安全危險的字詞時，系統會提醒你求助專線，並通知管理者關心。</p>\n  <h3>修行日記</h3>\n  <p>修行日記預設只有你自己看得到，網站不會把它顯示給其他會員，管理面板也看不到；即使私人日記裡出現可能有安全危險的字詞，系統也只會在你自己的畫面提醒求助專線，不會通知管理者。若你把日記設為公開，其他會員點你的人物或個人頁就能閱讀，這時若出現危險字詞，會和聊天一樣通知管理者關心。你可以隨時改回只有自己、或刪除任何一天的日記。</p>
+  <p>登入是選擇性的，求助專線、留言與修行教學都不需要登入；「每日法談」需要登入才能閱讀。若你使用 Google 帳號登入，我們只會取得你的名字、Email 與大頭貼，用來辨識帳號與記錄登入時間；在共修堂只會顯示你自己設定的暱稱。這些資料不會用於行銷，也不會提供給第三方。</p>\n  <h3>共修堂、聊天與私訊</h3>\n  <p>你在共修堂的狀態、世界頻道訊息、私訊、個人頁與提問，會存放在網站資料庫。為了保護大家的安全，管理者可以刪除違規訊息、處理檢舉；當訊息中出現可能有自身安全危險的字詞時，系統會提醒你求助專線，並通知管理者關心。</p>\n  <h3>修行日記</h3>\n  <p>修行日記預設只有你自己看得到，網站不會把它顯示給其他會員，管理面板也看不到；即使私人日記裡出現可能有安全危險的字詞，系統也只會在你自己的畫面提醒求助專線，不會通知管理者。若你把日記設為公開，其他會員點你的人物或個人頁就能閱讀，這時若出現危險字詞，會和聊天一樣通知管理者關心。你可以隨時改回只有自己、或刪除任何一天的日記。</p>
   <h3>Cookie</h3>
   <p>登入後，網站會設定一個登入用的 Cookie，讓你不用每頁重新登入。網站沒有使用廣告或追蹤 Cookie。</p>
   <h3>外部內容</h3>
