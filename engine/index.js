@@ -228,6 +228,12 @@ export class Engine extends DurableObject {
       eps: this.q('SELECT COUNT(*) n FROM ep')[0].n, posts: this.q(`SELECT COUNT(*) n FROM post WHERE status='done'`)[0].n, feedAt: this.get('feedAt', 0), hold: this.get('hold', 0), mailError: this.get('mailError'), lastError: this.get('lastError') });
     if (p === '/api/gm/eps') { const s = '%' + tw(clean(url.searchParams.get('q'), 40)).replace(/[\\%_]/g, '\\$&') + '%'; return json(this.q(`SELECT guid,title,dur FROM ep WHERE title LIKE ? ESCAPE '\\' AND guid NOT IN(SELECT guid FROM post) ORDER BY pub DESC LIMIT 20`, s)); }
     if (!post) return json({ error: '找不到' }, 404);
+    if (p === '/api/gm/probe') { // 暫時測試用
+      const t0 = Date.now();
+      if (body.model) { try { const o = await this.env.AI.run(body.model, body.input); return json({ ms: Date.now() - t0, o }); } catch (e) { return json({ err: String(e.message || e) }); } }
+      if (!/^https:\/\/(www\.youtube\.com|itunes\.apple\.com|open\.spotify\.com)\//.test(body.url || '')) return json({ error: 'no' }, 400);
+      const r = await fetch(body.url, { method: body.method || 'GET', headers: { ...UA, ...(body.headers || {}) }, body: body.body }); const x = await r.text(); const m = body.re ? x.match(new RegExp(body.re, 's')) : null; return json({ s: r.status, n: x.length, m: m ? m[0].slice(0, 1500) : null, head: x.slice(0, 300) });
+    }
     if (p === '/api/gm/make') {
       if (this.q(`SELECT 1 FROM post WHERE status IN('queued','stt','fix','sum')`).length >= MAX_QUEUE) return json({ error: `最多同時排 ${MAX_QUEUE} 篇，請等前面的完成` }, 429);
       if (!this.q('SELECT 1 FROM ep LIMIT 1').length) await this.refresh();
