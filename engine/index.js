@@ -16,7 +16,13 @@ const HINT = '以下是隆波帕默尊者的佛法開示，由譯者同聲翻譯
 
 const json = (d, status = 200, h = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h } });
 const clean = (v, n) => String(v ?? '').trim().slice(0, n);
-let conv; const tw = s => (conv ||= OpenCC.Converter({ from: 'cn', to: 'tw' }))(String(s || ''));
+let conv; const AMBI = '只后里干系台余云冲范谷丑斗松升据表制症郁折卷仆朴姜凶借准面了才向回舍', cv = s => (conv ||= OpenCC.Converter({ from: 'cn', to: 'tw' }))(s);
+// 簡轉繁；原文本來就是繁體時，「只、后、里」這類一字多用的字保留原樣，避免變成「隻會」
+export const tw = v => {
+  const s = String(v || ''), o = cv(s), a = [...s], b = [...o]; if (a.length !== b.length) return o;
+  let ch = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && !AMBI.includes(a[i])) ch++;
+  return ch > Math.max(1, a.length * .02) ? o : b.map((c, i) => AMBI.includes(a[i]) ? a[i] : c).join('');
+};
 const decode = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
 const tag = (x, n) => { const m = x.match(new RegExp(`<${n}(?:\\s[^>]*)?>([\\s\\S]*?)</${n}>`)); return m ? decode(m[1]) : ''; };
@@ -40,7 +46,7 @@ export function sim(a, b) {
 }
 // 清掉 Whisper 在靜音處常見的幻聽與重複
 export function tidy(s) {
-  s = tw(s).replace(/\uFFFD/g, '').replace(/[ＢB﹑]+/g, '，').replace(/隆[坡破]/g, '隆波').replace(/脫波/g, '托缽').replace(/(請不吝|請勿吝嗇)?[^，。]*?(點贊|點讚|訂閱|打賞支持明鏡|Amara\.org|字幕志願者|字幕由)[^。，]*[。，]?/g, '');
+  s = tw(s).replace(/\uFFFD/g, '').replace(/[ＢB﹑]+/g, '，').replace(/隆[坡破]/g, '隆波').replace(/脫波/g, '托缽').replace(/(?<![一二三四五六七八九十兩幾這那每\d])隻(?=[會是有要能求靠需看知想做聽])/g, '只').replace(/(請不吝|請勿吝嗇)?[^，。]*?(點贊|點讚|訂閱|打賞支持明鏡|Amara\.org|字幕志願者|字幕由)[^。，]*[。，]?/g, '');
   s = s.replace(/(.{2,20}?)(?:[，。、\s]*\1){3,}/g, '$1');
   s = s.replace(/([\p{Script=Han}，。！？、；：])\s+(?=[\p{Script=Han}，。！？、；：「」])/gu, '$1').replace(/,/g, '，').replace(/\?/g, '？').replace(/!/g, '！').replace(/([，。！？])\1+/g, '$1');
   return s.trim();
@@ -74,6 +80,7 @@ export function splitText(raw) {
   }
   push(); return out;
 }
+const strip = x => String(x || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^(?:標題|逐字稿)[：:].*\n+/, '').replace(/^逐字稿[：:]\s*/, '').trim();
 const isQuota = e => /4006|neuron|daily free|quota|allocation/i.test(String(e?.message || e));
 
 export class Engine extends DurableObject {
@@ -191,7 +198,7 @@ export class Engine extends DurableObject {
     const talk = job.kind === 'pod';
     const res = await Promise.allSettled(todo.map(async c => {
       let t = talk || han(c.text) > .5 ? tidy(c.text) : c.text;
-      if (t.length > 20) { try { const o = await this.ai(LLMS[0], { messages: [{ role: 'system', content: talk || /隆[波布]|阿姜|法談/.test(job.title) ? PROOF : PROOF2 }, { role: 'user', content: `標題：${job.title}\n\n逐字稿：\n${t}` }], max_tokens: 3000, temperature: 0.1, ...NOTHINK }); const x = o?.response ?? o?.choices?.[0]?.message?.content; t = han(t) > .5 ? accept(t, x) : tw(String(x || '').trim()) || t; } catch (e) { if (isQuota(e) || job.tries < 2) throw e; } }
+      if (t.length > 20) { try { const o = await this.ai(LLMS[0], { messages: [{ role: 'system', content: talk || /隆[波布]|阿姜|法談/.test(job.title) ? PROOF : PROOF2 }, { role: 'user', content: `標題：${job.title}\n\n逐字稿：\n${t}` }], max_tokens: 3000, temperature: 0.1, ...NOTHINK }); const x = strip(o?.response ?? o?.choices?.[0]?.message?.content); t = strip(t); t = han(t) > .5 ? accept(t, x) : tw(String(x || '').trim()) || t; } catch (e) { if (isQuota(e) || job.tries < 2) throw e; } }
       this.q('UPDATE chunk SET text=?,fx=1 WHERE post=? AND i=?', t, job.id, c.i);
     }));
     const bad = res.find(x => x.status === 'rejected'); if (bad) throw bad.reason;
