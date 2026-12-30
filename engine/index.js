@@ -81,6 +81,16 @@ export function splitText(raw) {
   push(); return out;
 }
 const strip = x => String(x || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^(?:標題|逐字稿)[：:].*\n+/, '').replace(/^逐字稿[：:]\s*/, '').trim();
+const isTalk = k => k === 'pod' || k === 'cn';
+// 從標題認出講者；兩個官方站用字不同（宋猜／宋彩、庫巴默／塔努宋、奧蘭努／奥兰努）
+const SPEAK = [['帕默', /隆[波布]帕默/], ['宋猜', /宋[猜彩]/], ['塔努宋', /塔努宋|庫巴[默摩]/], ['奧蘭努', /[奧奥][蘭兰]努/], ['巴山', /阿姜巴山/], ['沃伊', /阿姜沃伊/], ['蘇納瓦', /阿姜[蘇苏][納纳]瓦/], ['納', /阿姜[納纳](?![瓦])/], ['妮', /阿姜妮/], ['松', /阿姜松/], ['給', /阿姜[給给]/], ['萍道', /阿姜萍道/]];
+export const speaker = t => SPEAK.find(x => x[1].test(t))?.[0] || '';
+const part = t => String(t).match(/\d\s*[日号號]\s*([A-Da-d])(?![A-Za-z])/)?.[1]?.toUpperCase() || '';
+export function pickAudio(names, title) {
+  const who = speaker(title), day = talkDate(title); if (!who || !day) return '';
+  const c = names.filter(n => /\.mp3$/i.test(n) && talkDate(n) === day && speaker(n) === who && /晨/.test(n) === /晨/.test(title)); const p = part(title);
+  const e = c.filter(n => part(n) === p); return e.length === 1 ? e[0] : c.length === 1 && (!p || !part(c[0])) ? c[0] : '';
+}
 const isQuota = e => /4006|neuron|daily free|quota|allocation/i.test(String(e?.message || e));
 
 export class Engine extends DurableObject {
@@ -186,7 +196,7 @@ export class Engine extends DurableObject {
       const a = i * size, b = Math.min(job.len, a + size) - 1;
       const r = await fetch(job.audio, { headers: { Range: `bytes=${a}-${b}` } }); if (r.status !== 206) { await r.body?.cancel(); throw new Error('音檔分段讀取失敗 ' + r.status); }
       const audio = Buffer.from(await r.arrayBuffer()).toString('base64');
-      const o = await this.ai(STT, { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false, ...(job.kind === 'pod' ? { language: 'zh', initial_prompt: HINT } : {}) });
+      const o = await this.ai(STT, { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false, ...(isTalk(job.kind) ? { language: 'zh', initial_prompt: HINT } : {}) });
       this.q('INSERT OR REPLACE INTO chunk(post,i,text,t,du) VALUES(?,?,?,?,?)', job.id, i, joinSegments(o), job.dur ? Math.round(i * job.dur / job.n) : null, o?.transcription_info?.duration || 0);
     }));
     const bad = res.find(x => x.status === 'rejected'); if (bad) throw bad.reason;
@@ -195,7 +205,7 @@ export class Engine extends DurableObject {
   async proof(job) {
     const todo = this.q('SELECT i,text FROM chunk WHERE post=? AND fx=0 ORDER BY i LIMIT ?', job.id, PARALLEL);
     if (!todo.length) { this.q(`UPDATE post SET status='sum',tries=0,err='' WHERE id=?`, job.id); return; }
-    const talk = job.kind === 'pod';
+    const talk = isTalk(job.kind);
     const res = await Promise.allSettled(todo.map(async c => {
       let t = talk || han(c.text) > .5 ? tidy(c.text) : c.text;
       if (t.length > 20) { try { const o = await this.ai(LLMS[0], { messages: [{ role: 'system', content: talk || /隆[波布]|阿姜|法談/.test(job.title) ? PROOF : PROOF2 }, { role: 'user', content: `標題：${job.title}\n\n逐字稿：\n${t}` }], max_tokens: 3000, temperature: 0.1, ...NOTHINK }); const x = strip(o?.response ?? o?.choices?.[0]?.message?.content); t = strip(t); t = han(t) > .5 ? accept(t, x) : tw(String(x || '').trim()) || t; } catch (e) { if (isQuota(e) || job.tries < 2) throw e; } }
@@ -210,7 +220,7 @@ export class Engine extends DurableObject {
     if (job.kind === 'gem') text = text.flatMap(c => { const ls = c.x.split(/\n+/).map(x => x.trim()).filter(Boolean), tot = ls.join('').length || 1; let n = 0; return ls.map(x => { const o = { t: Math.round(c.t + n / tot * GEM_SEC), x }; n += x.length; return o; }); });
     if (!job.dur && clock) this.q('UPDATE post SET dur=? WHERE id=?', Math.round(clock), job.id);
     if (text.reduce((a, s) => a + s.x.length, 0) < 80) { this.q(`UPDATE post SET status='error',err='幾乎沒有聽到說話內容，沒辦法整理' WHERE id=?`, job.id); return; }
-    const summary = await this.summarize(job.title, text, job.kind === 'pod' || /隆[波布]|阿姜|法談/.test(job.title));
+    const summary = await this.summarize(job.title, text, isTalk(job.kind) || /隆[波布]|阿姜|法談/.test(job.title));
     this.q(`UPDATE post SET status='done',err='',tries=0,text=?,summary=?,done=? WHERE id=?`, JSON.stringify(text), JSON.stringify(summary), job.done || Date.now(), job.id);
     this.q('DELETE FROM chunk WHERE post=?', job.id);
     if (this.cfg().mail && !job.mailed && job.via === 'daily') await this.mail(job.id).catch(e => this.set('mailError', { t: Date.now(), m: String(e?.message || e).slice(0, 200) }));
@@ -252,6 +262,15 @@ export class Engine extends DurableObject {
     this.q('UPDATE post SET mailed=1 WHERE id=?', id); this.set('mailError', null);
   }
 
+  // dhamma.cn（隆波帕默尊者中文法談官方資料庫）的公開查詢介面
+  async dhammaCn(title) {
+    const d = talkDate(title); if (!d || !speaker(title)) return null; const [y, m, x] = d.split('-').map(Number);
+    const api = async q => { const r = await fetch('https://www.dhamma.cn/api.php?format=json&' + q, { headers: UA, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('dhamma.cn ' + r.status); return r.json(); };
+    const o = await api('action=query&list=search&srnamespace=6&srlimit=50&srsearch=' + encodeURIComponent(`${y}年${m}月${x}日`));
+    const name = pickAudio((o.query?.search || []).map(v => v.title), title); if (!name) return null;
+    const i = await api('action=query&prop=imageinfo&iiprop=url%7Csize&titles=' + encodeURIComponent(name)); const f = Object.values(i.query?.pages || {})[0]?.imageinfo?.[0];
+    return f?.url && /^https:\/\/[\w.-]*dhamma\.cn\//.test(f.url) ? { audio: f.url, len: f.size || 0, page: f.descriptionurl || '' } : null;
+  }
   // ---------- 主動貼網址／逐字稿 ----------
   async addLink(b) {
     if (this.q(`SELECT 1 FROM post WHERE status IN('queued','stt','fix','sum')`).length >= MAX_QUEUE) return json({ error: `最多同時排 ${MAX_QUEUE} 篇，請等前面的完成` }, 429);
@@ -279,7 +298,9 @@ export class Engine extends DurableObject {
       const eps = day ? this.q('SELECT * FROM ep WHERE date=?', day).map(e => ({ ...e, s: sim(e.title, title) + (VIDEO_INDEX.includes(day.slice(2).replace(/-/g, '') + 's' + vid) || VIDEO_INDEX.includes(day.slice(2).replace(/-/g, '') + 'j' + vid) ? .5 : 0) })).sort((x, y) => y.s - x.s) : []; const e = eps.find(x => x.s >= .4);
       if (e) { const old = this.q('SELECT id,title,status FROM post WHERE guid=?', e.guid)[0]; if (old) return json({ id: old.id, title: old.title, done: old.status === 'done', exists: true }); r = add({ kind: 'pod', guid: e.guid, title: e.title, date: e.date, dur: e.dur, audio: e.audio, page: e.page, len: e.len, pub: 1 }); }
       else if (vid) {
-        if (!this.env.GEMINI_API_KEY) return json({ error: '這部影片不在靜慮林的官方音檔裡，YouTube 又不讓雲端讀取。請到影片下方按「顯示轉錄稿」，複製文字貼到下面。', needText: true, title }, 400);
+        const cn = await this.dhammaCn(title).catch(e => { this.set('lastError', { t: now, m: String(e.message || e) }); return null; });
+        if (cn) { r = add({ kind: 'cn', audio: cn.audio, len: cn.len, page: cn.page }); await this.wake(); return json(r); }
+        if (!this.env.GEMINI_API_KEY) return json({ error: '找不到這部影片的官方音檔，YouTube 又不讓雲端讀取。影片如果有字幕，可以複製「轉錄稿」貼到下面；沒有字幕的影片，要先設定 Gemini 金鑰才能轉。', needText: true, title }, 400);
         let dur = 0; try { const h = await (await fetch('https://www.youtube.com/results?search_query=' + vid, { headers: UA, signal: AbortSignal.timeout(12000) })).text(); const k = h.indexOf('"videoRenderer":{"videoId":"' + vid); if (k > 0) dur = secs(h.slice(k, k + 6000).match(/"lengthText":\{.*?"simpleText":"([\d:]+)"/)?.[1]); } catch (e) {}
         r = add({ kind: 'gem', dur });
       } else {
