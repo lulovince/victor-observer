@@ -12,6 +12,7 @@ const NOTHINK = { chat_template_kwargs: { enable_thinking: false } }; // 不關�
 const GEMINI = 'gemini-3.8-flash', GEM_SEC = 600, FREE = 9300; // Cloudflare 每天免費 10,000 點，留一點餘裕
 const CHUNK_SEC = 90, PARALLEL = 4, HOUR = 3600e3, TW = 8 * HOUR, MAX_QUEUE = 3;
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36', 'Accept-Language': 'zh-TW,zh;q=0.9' };
+const ME = { 'User-Agent': 'VictorObserverTalks/1.0 (+https://victor-observer.pages.dev)' }; // 向音檔網站如實表明身分
 const HINT = '以下是隆波帕默尊者的佛法開示，由譯者同聲翻譯成中文，使用繁體中文與標點符號。常見用語：覺性、覺知、知者、觀者、心、所緣、名色、五蘊、三法印、無常、苦、無我、四念處、經行、念誦「佛陀」、戒定慧、禪定、心安住、昏沉、散亂、道與果、初果、阿羅漢、隆布敦長老、解脫園。';
 
 const json = (d, status = 200, h = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h } });
@@ -167,7 +168,7 @@ export class Engine extends DurableObject {
   }
   async prepare(job) {
     if (job.kind === 'gem') { this.q(`UPDATE post SET n=?,status='stt',err='',tries=0 WHERE id=?`, Math.max(1, Math.ceil((job.dur || 4 * 3600) / GEM_SEC)), job.id); return; }
-    const r = await fetch(job.audio, { headers: { Range: 'bytes=0-1' } }); await r.arrayBuffer().catch(() => {});
+    const r = await fetch(job.audio, { headers: { ...ME, Range: 'bytes=0-1' } }); await r.arrayBuffer().catch(() => {});
     if (!r.ok) throw new Error('音檔讀取失敗 ' + r.status);
     const len = +(r.headers.get('Content-Range')?.split('/')[1] || 0) || job.len; if (!len) throw new Error('音檔長度不明');
     const n = job.kind === 'file' ? 1 : Math.max(1, Math.ceil((job.dur || len / 14000) / CHUNK_SEC));
@@ -194,7 +195,7 @@ export class Engine extends DurableObject {
     const size = Math.ceil(job.len / job.n);
     const res = await Promise.allSettled(todo.map(async i => {
       const a = i * size, b = Math.min(job.len, a + size) - 1;
-      const r = await fetch(job.audio, { headers: { Range: `bytes=${a}-${b}` } }); if (r.status !== 206) { await r.body?.cancel(); throw new Error('音檔分段讀取失敗 ' + r.status); }
+      const r = await fetch(job.audio, { headers: { ...ME, Range: `bytes=${a}-${b}` } }); if (r.status !== 206) { await r.body?.cancel(); throw new Error('音檔分段讀取失敗 ' + r.status); }
       const audio = Buffer.from(await r.arrayBuffer()).toString('base64');
       const o = await this.ai(STT, { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false, ...(isTalk(job.kind) ? { language: 'zh', initial_prompt: HINT } : {}) });
       this.q('INSERT OR REPLACE INTO chunk(post,i,text,t,du) VALUES(?,?,?,?,?)', job.id, i, joinSegments(o), job.dur ? Math.round(i * job.dur / job.n) : null, o?.transcription_info?.duration || 0);
@@ -265,7 +266,7 @@ export class Engine extends DurableObject {
   // dhamma.cn（隆波帕默尊者中文法談官方資料庫）的公開查詢介面
   async dhammaCn(title) {
     const d = talkDate(title); if (!d || !speaker(title)) return null; const [y, m, x] = d.split('-').map(Number);
-    const api = async q => { const r = await fetch('https://www.dhamma.cn/api.php?format=json&' + q, { headers: UA, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('dhamma.cn ' + r.status); return r.json(); };
+    const api = async q => { const r = await fetch('https://www.dhamma.cn/api.php?format=json&' + q, { headers: ME, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('dhamma.cn ' + r.status); return r.json(); };
     const o = await api('action=query&list=search&srnamespace=6&srlimit=50&srsearch=' + encodeURIComponent(`${y}年${m}月${x}日`));
     const name = pickAudio((o.query?.search || []).map(v => v.title), title); if (!name) return null;
     const i = await api('action=query&prop=imageinfo&iiprop=url%7Csize&titles=' + encodeURIComponent(name)); const f = Object.values(i.query?.pages || {})[0]?.imageinfo?.[0];
