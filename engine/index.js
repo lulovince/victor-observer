@@ -82,6 +82,14 @@ export function splitText(raw) {
   push(); return out;
 }
 const strip = x => String(x || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^(?:標題|逐字稿)[：:].*\n+/, '').replace(/^逐字稿[：:]\s*/, '').trim();
+// 寄信：Cloudflare Email，寄件網域 haohaolucky.org.uk，只能寄到 wrangler.jsonc 指定的信箱
+const FROM = { email: 'victor-observer@haohaolucky.org.uk', name: 'Victor Observer' };
+const eh = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export async function sendMail(env, subject, rows, replyTo) {
+  const e = Object.entries(rows).filter(x => String(x[1] ?? '').trim());
+  const html = '<div style="font:16px/1.8 sans-serif;color:#1f2a36;max-width:640px">' + e.map(([k, v]) => `<p style="margin:0 0 14px"><b>${eh(k)}</b><br>${/^https:\/\/\S+$/.test(v) ? `<a href="${eh(v)}">${eh(v)}</a>` : eh(v).replace(/\n/g, '<br>')}</p>`).join('') + '</div>';
+  await env.MAIL.send({ from: FROM, to: MAIL_TO, subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 200), text: e.map(([k, v]) => k + '\n' + v).join('\n\n'), html, ...(replyTo ? { replyTo } : {}) });
+}
 const isTalk = k => k === 'pod' || k === 'cn';
 // 從標題認出講者；兩個官方站用字不同（宋猜／宋彩、庫巴默／塔努宋、奧蘭努／奥兰努）
 const SPEAK = [['帕默', /隆[波布]帕默/], ['宋猜', /宋[猜彩]/], ['塔努宋', /塔努宋|庫巴[默摩]/], ['奧蘭努', /[奧奥][蘭兰]努/], ['巴山', /阿姜巴山/], ['沃伊', /阿姜沃伊/], ['蘇納瓦', /阿姜[蘇苏][納纳]瓦/], ['納', /阿姜[納纳](?![瓦])/], ['妮', /阿姜妮/], ['松', /阿姜松/], ['給', /阿姜[給给]/], ['萍道', /阿姜萍道/]];
@@ -258,8 +266,7 @@ export class Engine extends DurableObject {
     const p = this.q('SELECT * FROM post WHERE id=?', id)[0], s = JSON.parse(p.summary), site = SITE;
     const body = { 法談: p.title, 這場在講什麼: s.hook }; s.points.forEach((x, i) => body[`重點 ${i + 1}`] = `${x.title}：${x.detail}`);
     if (p.video) body['觀看影片'] = 'https://www.youtube.com/watch?v=' + p.video; body['閱讀全文'] = site + '/talks#p/' + p.id;
-    const r = await fetch('https://formsubmit.co/ajax/' + MAIL_TO, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Origin: site, Referer: site + '/' }, body: JSON.stringify({ ...body, _subject: '【每日法談】' + p.title, _template: 'table', _captcha: 'false' }), signal: AbortSignal.timeout(25000) });
-    const o = await r.json().catch(() => ({})); if (!r.ok || String(o.success) !== 'true') throw new Error(o.message || '寄信失敗 ' + r.status);
+    await sendMail(this.env, '【每日法談】' + p.title, body);
     this.q('UPDATE post SET mailed=1 WHERE id=?', id); this.set('mailError', null);
   }
 
@@ -374,6 +381,10 @@ export function checkSummary(raw, text, model) {
 }
 export default {
   async fetch(req, env) {
+    // 網站留言通知。只有網站後端能走到這裡（沒有公開網址，/api/talks/* 也轉不到 /notify）
+    if (new URL(req.url).pathname === '/notify' && req.method === 'POST') {
+      try { const b = await req.json(); await sendMail(env, b.subject, b.rows || {}, b.replyTo); return json({ ok: true }); } catch (e) { return json({ error: String(e?.code || '') + ' ' + String(e?.message || e) }, 502); }
+    }
     try { return await env.ENGINE.get(env.ENGINE.idFromName('main')).fetch(req); } catch (e) { return json({ error: '系統忙碌，請再試一次' }, 500); }
   },
 };

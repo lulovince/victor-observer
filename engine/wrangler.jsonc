@@ -7,6 +7,7 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   "ai": { "binding": "AI" },
+  "send_email": [{ "name": "MAIL", "destination_address": "lulofriend@gmail.com" }],
   "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "Engine" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Engine"] }]
 }
