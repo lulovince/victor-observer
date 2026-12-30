@@ -85,6 +85,7 @@ if (feedBox) {
 // ---------- 帳號 ----------
 const acct = document.getElementById('acct');
 let ME = null;
+const PAGE_READY = new Promise(r => document.addEventListener('DOMContentLoaded', r, {once:true}));
 async function loadMe(){
   try { ME = await (await fetch('/api/me',{credentials:'same-origin'})).json(); } catch(e){ ME = {user:null}; }
   if (acct) {
@@ -94,6 +95,7 @@ async function loadMe(){
       document.getElementById('logout').onclick = async e=>{e.preventDefault();await fetch('/api/logout',{method:'POST'});location.reload();};
     } else acct.innerHTML = '<a href="/login">登入</a>';
   }
+  await PAGE_READY; // 等所有頁面程式都載入，才通知登入狀態，避免頁面停在「載入中」
   document.dispatchEvent(new CustomEvent('me',{detail:ME}));
 }
 loadMe();
