@@ -1,0 +1,8 @@
+{
+  "name": "victor-talks",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" },
+  "dependencies": { "opencc-js": "1.4.2" },
+  "devDependencies": { "wrangler": "4.177.0" }
+}
