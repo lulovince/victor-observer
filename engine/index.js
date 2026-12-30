@@ -38,7 +38,7 @@ export function sim(a, b) {
 }
 // 清掉 Whisper 在靜音處常見的幻聽與重複
 export function tidy(s) {
-  s = tw(s).replace(/(請不吝|請勿吝嗇)?[^，。]*?(點贊|點讚|訂閱|打賞支持明鏡|Amara\.org|字幕志願者|字幕由)[^。，]*[。，]?/g, '');
+  s = tw(s).replace(/\uFFFD/g, '').replace(/[ＢB﹑]+/g, '，').replace(/隆[坡破]/g, '隆波').replace(/脫波/g, '托缽').replace(/(請不吝|請勿吝嗇)?[^，。]*?(點贊|點讚|訂閱|打賞支持明鏡|Amara\.org|字幕志願者|字幕由)[^。，]*[。，]?/g, '');
   s = s.replace(/(.{2,20}?)(?:[，。、\s]*\1){3,}/g, '$1');
   s = s.replace(/([\p{Script=Han}，。！？、；：])\s+(?=[\p{Script=Han}，。！？、；：「」])/gu, '$1').replace(/,/g, '，').replace(/\?/g, '？').replace(/!/g, '！').replace(/([，。！？])\1+/g, '$1');
   return s.trim();
@@ -48,6 +48,14 @@ export function joinSegments(r) {
   if (!seg.length) return tidy(r?.text || '');
   return tidy(seg.map(x => /[，。！？、；：,.!?…」]$/.test(x) ? x : x + '，').join('')).replace(/，$/, '');
 }
+// 校對結果只有在長度合理、大部分字相同時才採用，避免 AI 改寫或漏段
+export function accept(a, b) {
+  b = tw(String(b || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()); const n = s => [...s.replace(/[^\p{Script=Han}]/gu, '')], x = n(a), y = n(b);
+  if (!y.length || y.length < x.length * .75 || y.length > x.length * 1.12) return a;
+  const c = new Map(); for (const k of x) c.set(k, (c.get(k) || 0) + 1); let same = 0; for (const k of y) if (c.get(k) > 0) { c.set(k, c.get(k) - 1); same++; }
+  return same / y.length >= .82 ? b : a;
+}
+const PROOF = '你是佛法法談逐字稿的校對員。只做三件事：改正語音辨識的同音錯字、補上通順的標點、刪掉口吃造成的重複字詞。不可改寫句子、不可增加內容、不可摘要、不可漏掉任何一句。聽不懂的地方保留原字。使用台灣繁體中文。常見詞：隆波、隆波帕默、隆布敦、覺性、覺知、知者、觀者、觀身、觀心、所緣、名色、五蘊、三法印、無常、苦、無我、四念處、經行、念誦佛陀、出入息、戒定慧、禪定、安住、昏沉、散亂、開發智慧、證悟、初果、三果、阿羅漢、梵天、托缽、迦葉佛、波羅蜜、解脫園。現場提問會叫號碼，例如「7號」，保留即可。只輸出校對後的文字，不要任何說明。';
 const isQuota = e => /4006|neuron|daily free|quota|allocation/i.test(String(e?.message || e));
 
 export class Engine extends DurableObject {
@@ -57,6 +65,7 @@ export class Engine extends DurableObject {
       this.q(`CREATE TABLE IF NOT EXISTS ep(guid TEXT PRIMARY KEY,title TEXT,date TEXT,pub INTEGER,audio TEXT,page TEXT,len INTEGER,dur INTEGER)`);
       this.q(`CREATE TABLE IF NOT EXISTS post(id INTEGER PRIMARY KEY AUTOINCREMENT,guid TEXT UNIQUE,title TEXT,date TEXT,dur INTEGER,audio TEXT,page TEXT,len INTEGER,via TEXT,status TEXT,n INTEGER DEFAULT 0,video TEXT DEFAULT '',vtitle TEXT DEFAULT '',vsrc TEXT DEFAULT '',summary TEXT DEFAULT '',text TEXT DEFAULT '',err TEXT DEFAULT '',tries INTEGER DEFAULT 0,mailed INTEGER DEFAULT 0,created INTEGER,done INTEGER DEFAULT 0)`);
       this.q(`CREATE TABLE IF NOT EXISTS chunk(post INTEGER,i INTEGER,text TEXT,PRIMARY KEY(post,i))`);
+      try { this.q('ALTER TABLE chunk ADD COLUMN fx INTEGER DEFAULT 0'); } catch (e) { /* 已經有這欄 */ }
       this.q(`CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT)`);
       this.q(`CREATE TABLE IF NOT EXISTS user(email TEXT PRIMARY KEY,name TEXT,status TEXT,first INTEGER,last INTEGER)`);
       if (await ctx.storage.getAlarm() === null) await ctx.storage.setAlarm(Date.now() + 1000);
@@ -81,12 +90,13 @@ export class Engine extends DurableObject {
     const now = Date.now();
     if (now - this.get('feedAt', 0) > 6 * HOUR && now - this.get('feedTry', 0) > 10 * 60e3) { this.set('feedTry', now); await this.refresh(); }
     if (this.dailyDue(now)) { if (this.enqueue('daily')) this.set('lastDaily', twDay(now)); }
-    const job = this.q(`SELECT * FROM post WHERE status IN('queued','stt','sum') ORDER BY id LIMIT 1`)[0];
+    const job = this.q(`SELECT * FROM post WHERE status IN('queued','stt','fix','sum') ORDER BY id LIMIT 1`)[0];
     if (!job) return 60e3;
     const hold = this.get('hold', 0); if (hold > now) return Math.min(hold - now, 10 * 60e3);
     try {
       if (job.status === 'queued') await this.prepare(job);
       else if (job.status === 'stt') await this.transcribe(job);
+      else if (job.status === 'fix') await this.proof(job);
       else await this.finish(job);
       return 300;
     } catch (e) {
@@ -122,14 +132,25 @@ export class Engine extends DurableObject {
   async transcribe(job) {
     const done = new Set(this.q('SELECT i FROM chunk WHERE post=?', job.id).map(x => x.i));
     const todo = []; for (let i = 0; i < job.n && todo.length < PARALLEL; i++) if (!done.has(i)) todo.push(i);
-    if (!todo.length) { this.q(`UPDATE post SET status='sum',tries=0,err='' WHERE id=?`, job.id); return; }
+    if (!todo.length) { this.q(`UPDATE post SET status='fix',tries=0,err='' WHERE id=?`, job.id); return; }
     const size = Math.ceil(job.len / job.n);
     const res = await Promise.allSettled(todo.map(async i => {
       const a = i * size, b = Math.min(job.len, a + size) - 1;
       const r = await fetch(job.audio, { headers: { Range: `bytes=${a}-${b}` } }); if (r.status !== 206) { await r.body?.cancel(); throw new Error('音檔分段讀取失敗 ' + r.status); }
       const audio = Buffer.from(await r.arrayBuffer()).toString('base64');
       const o = await this.env.AI.run(STT, { audio, language: 'zh', task: 'transcribe', vad_filter: true, initial_prompt: HINT, condition_on_previous_text: false });
-      this.q('INSERT OR REPLACE INTO chunk VALUES(?,?,?)', job.id, i, joinSegments(o));
+      this.q('INSERT OR REPLACE INTO chunk(post,i,text) VALUES(?,?,?)', job.id, i, joinSegments(o));
+    }));
+    const bad = res.find(x => x.status === 'rejected'); if (bad) throw bad.reason;
+    if (job.tries) this.q(`UPDATE post SET tries=0,err='' WHERE id=?`, job.id);
+  }
+  async proof(job) {
+    const todo = this.q('SELECT i,text FROM chunk WHERE post=? AND fx=0 ORDER BY i LIMIT ?', job.id, PARALLEL);
+    if (!todo.length) { this.q(`UPDATE post SET status='sum',tries=0,err='' WHERE id=?`, job.id); return; }
+    const res = await Promise.allSettled(todo.map(async c => {
+      let t = tidy(c.text);
+      if (t.length > 20) { try { const o = await this.env.AI.run(LLMS[0], { messages: [{ role: 'system', content: PROOF }, { role: 'user', content: `法談標題：${job.title}\n\n逐字稿：\n${t}` }], max_tokens: 3000, temperature: 0.1 }); t = accept(t, o?.response ?? o?.choices?.[0]?.message?.content); } catch (e) { if (isQuota(e) || job.tries < 2) throw e; } }
+      this.q('UPDATE chunk SET text=?,fx=1 WHERE post=? AND i=?', t, job.id, c.i);
     }));
     const bad = res.find(x => x.status === 'rejected'); if (bad) throw bad.reason;
     if (job.tries) this.q(`UPDATE post SET tries=0,err='' WHERE id=?`, job.id);
@@ -191,24 +212,24 @@ export class Engine extends DurableObject {
     const u = { email: v.email, gm: v.gm === true };
     const c = this.cfg(), full = u.gm || c.fulltext || row.status === 'ok';
     if (p === '/api/posts') {
-      const s = clean(url.searchParams.get('q'), 40), off = Math.max(0, +url.searchParams.get('off') || 0), day = clean(url.searchParams.get('date'), 10); let w = `status='done'`; const a = [];
+      const s = clean(url.searchParams.get('q'), 40), off = Math.max(0, +url.searchParams.get('off') || 0), day = clean(url.searchParams.get('date'), 10); let w = `summary!=''`; const a = [];
       if (s) { const like = '%' + tw(s).replace(/[\\%_]/g, '\\$&') + '%'; w += ` AND (title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\'${full ? ` OR text LIKE ? ESCAPE '\\'` : ''})`; a.push(like, like); if (full) a.push(like); }
       if (/^\d{4}(-\d\d)?(-\d\d)?$/.test(day)) { w += ' AND date LIKE ?'; a.push(day + '%'); }
       const rows = this.q(`SELECT id,title,date,dur,video,vsrc,summary,done FROM post WHERE ${w} ORDER BY done DESC LIMIT 21 OFFSET ?`, ...a, off);
       return json({ full, more: rows.length > 20, list: rows.slice(0, 20).map(r => ({ ...r, summary: JSON.parse(r.summary) })) });
     }
     let m = p.match(/^\/api\/post\/(\d+)$/);
-    if (m && !post) { const r = this.q(`SELECT id,title,date,dur,video,vtitle,vsrc,page,summary,text,done FROM post WHERE id=? AND status='done'`, +m[1])[0]; if (!r) return json({ error: '找不到這篇' }, 404); return json({ ...r, summary: JSON.parse(r.summary), text: full ? JSON.parse(r.text) : null }); }
+    if (m && !post) { const r = this.q(`SELECT id,title,date,dur,video,vtitle,vsrc,page,summary,text,done FROM post WHERE id=? AND summary!=''`, +m[1])[0]; if (!r) return json({ error: '找不到這篇' }, 404); return json({ ...r, summary: JSON.parse(r.summary), text: full ? JSON.parse(r.text) : null }); }
 
     if (!p.startsWith('/api/gm/')) return json({ error: '找不到' }, 404); if (!u.gm) return json({ error: '沒有權限' }, 403);
     if (p === '/api/gm/state') return json({
-      cfg: c, jobs: this.q(`SELECT id,title,status,n,err,(SELECT COUNT(*) FROM chunk WHERE post=post.id) d FROM post WHERE status!='done' ORDER BY id`),
+      cfg: c, jobs: this.q(`SELECT id,title,status,n,err,(SELECT COUNT(*) FROM chunk WHERE post=post.id) d,(SELECT COUNT(*) FROM chunk WHERE post=post.id AND fx=1) f FROM post WHERE status!='done' ORDER BY id`),
       users: this.q('SELECT email,name,status,last FROM user ORDER BY status DESC,last DESC LIMIT 200').filter(x => x.email !== u.email),
       eps: this.q('SELECT COUNT(*) n FROM ep')[0].n, posts: this.q(`SELECT COUNT(*) n FROM post WHERE status='done'`)[0].n, feedAt: this.get('feedAt', 0), hold: this.get('hold', 0), mailError: this.get('mailError'), lastError: this.get('lastError') });
     if (p === '/api/gm/eps') { const s = '%' + tw(clean(url.searchParams.get('q'), 40)).replace(/[\\%_]/g, '\\$&') + '%'; return json(this.q(`SELECT guid,title,dur FROM ep WHERE title LIKE ? ESCAPE '\\' AND guid NOT IN(SELECT guid FROM post) ORDER BY pub DESC LIMIT 20`, s)); }
     if (!post) return json({ error: '找不到' }, 404);
     if (p === '/api/gm/make') {
-      if (this.q(`SELECT 1 FROM post WHERE status IN('queued','stt','sum')`).length >= MAX_QUEUE) return json({ error: `最多同時排 ${MAX_QUEUE} 篇，請等前面的完成` }, 429);
+      if (this.q(`SELECT 1 FROM post WHERE status IN('queued','stt','fix','sum')`).length >= MAX_QUEUE) return json({ error: `最多同時排 ${MAX_QUEUE} 篇，請等前面的完成` }, 429);
       if (!this.q('SELECT 1 FROM ep LIMIT 1').length) await this.refresh();
       const r = this.enqueue('manual', body.guid ? String(body.guid) : ''); if (!r) return json({ error: '沒有可以產生的集數了' }, 400); await this.wake(); return json(r);
     }
@@ -219,7 +240,11 @@ export class Engine extends DurableObject {
       if (body.act === 'retry') { this.q(`UPDATE post SET status=?,tries=0,err='' WHERE id=?`, r.n ? 'stt' : 'queued', r.id); this.set('hold', 0); }
       else if (body.act === 'delete') { this.q('DELETE FROM chunk WHERE post=?', r.id); this.q('DELETE FROM post WHERE id=?', r.id); }
       else if (body.act === 'video') { const v = String(body.url || ''), id = v ? v.match(/(?:v=|youtu\.be\/|live\/|shorts\/|embed\/)([\w-]{11})(?![\w-])/)?.[1] : ''; if (v && !id) return json({ error: '這不是 YouTube 影片網址' }, 400); this.q(`UPDATE post SET video=?,vtitle='',vsrc='' WHERE id=?`, id, r.id); }
-      else if (body.act === 'resum') { if (r.status !== 'done') return json({ error: '還沒完成' }, 400); const s = await this.summarize(r.title, JSON.parse(r.text)); this.q('UPDATE post SET summary=? WHERE id=?', JSON.stringify(s), r.id); }
+      else if (body.act === 'resum') {
+        if (r.status !== 'done') return json({ error: '還沒完成' }, 400); const step = (r.dur || r.n * CHUNK_SEC) / r.n;
+        for (const x of JSON.parse(r.text)) this.q('INSERT OR REPLACE INTO chunk(post,i,text,fx) VALUES(?,?,?,0)', r.id, Math.round(x.t / step), x.x);
+        this.q(`UPDATE post SET status='fix',tries=0,mailed=1 WHERE id=?`, r.id); await this.wake();
+      }
       else if (body.act === 'mail') { try { await this.mail(r.id); } catch (e) { return json({ error: String(e.message || e) }, 502); } }
       else return json({ error: '不支援' }, 400);
       if (body.act === 'retry') await this.wake(); return json({ ok: true });
