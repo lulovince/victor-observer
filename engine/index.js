@@ -122,7 +122,7 @@ export class Engine extends DurableObject {
   }
   get(k, d) { const r = this.q('SELECT v FROM kv WHERE k=?', k)[0]; return r ? JSON.parse(r.v) : d; }
   set(k, v) { this.q('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, JSON.stringify(v)); }
-  cfg() { return { auto: true, time: '08:10', mail: true, fulltext: false, cap: true, ...this.get('cfg', {}) }; }
+  cfg() { return { auto: true, time: '08:10', mail: true, fulltext: false, public: false, cap: true, ...this.get('cfg', {}) }; }
   wake(ms = 0) { return this.ctx.storage.setAlarm(Date.now() + ms); }
 
   // ---------- 免費額度 ----------
@@ -336,21 +336,22 @@ export class Engine extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url), p = url.pathname, post = req.method === 'POST', body = post ? await req.json().catch(() => ({})) : {};
     let v; try { v = JSON.parse(decodeURIComponent(req.headers.get('X-Talks-User') || '')); } catch { return json({ error: '請先登入' }, 401); }
-    if (!v?.email) return json({ error: '請先登入' }, 401);
-    let row = this.q('SELECT * FROM user WHERE email=?', v.email)[0]; const now = Date.now();
+    const anon = v?.anon === true && !v.email; if (!v?.email && !anon) return json({ error: '請先登入' }, 401);
+    if (anon && (!this.cfg().public || post || !/^\/api\/(posts|post\/\d+)$/.test(p))) return json({ error: '請先登入' }, 401);
+    let row = anon ? { status: 'wait', last: Date.now() } : this.q('SELECT * FROM user WHERE email=?', v.email)[0]; const now = Date.now();
     if (!row) { this.q(`INSERT INTO user VALUES(?,?,'wait',?,?)`, v.email, clean(v.name || v.email, 80), now, now); row = { status: 'wait', last: now }; }
     else if (now - row.last > HOUR) this.q('UPDATE user SET last=?,name=? WHERE email=?', now, clean(v.name || v.email, 80), v.email);
-    const u = { email: v.email, gm: v.gm === true };
-    const c = this.cfg(), full = u.gm || c.fulltext || row.status === 'ok';
+    const u = { email: v.email, gm: !anon && v.gm === true };
+    const c = this.cfg(), open = c.fulltext || c.public, full = u.gm || open || row.status === 'ok';
     if (p === '/api/posts') {
       const s = clean(url.searchParams.get('q'), 40), off = Math.max(0, +url.searchParams.get('off') || 0), day = clean(url.searchParams.get('date'), 10); let w = `summary!=''` + (u.gm ? '' : ' AND pub=1'); const a = [];
       if (s) { const like = '%' + tw(s).replace(/[\\%_]/g, '\\$&') + '%'; w += ` AND (title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\'${full ? ` OR text LIKE ? ESCAPE '\\'` : ''})`; a.push(like, like); if (full) a.push(like); }
       if (/^\d{4}(-\d\d)?(-\d\d)?$/.test(day)) { w += ' AND date LIKE ?'; a.push(day + '%'); }
       const rows = this.q(`SELECT id,title,date,dur,video,vsrc,summary,done,pub,kind,src,page FROM post WHERE ${w} ORDER BY done DESC LIMIT 21 OFFSET ?`, ...a, off);
-      return json({ full, open: c.fulltext, more: rows.length > 20, list: rows.slice(0, 20).map(r => ({ ...r, summary: JSON.parse(r.summary) })) });
+      return json({ full, open, more: rows.length > 20, list: rows.slice(0, 20).map(r => ({ ...r, summary: JSON.parse(r.summary) })) });
     }
     let m = p.match(/^\/api\/post\/(\d+)$/);
-    if (m && !post) { const r = this.q(`SELECT id,title,date,dur,video,vtitle,vsrc,page,summary,text,done,pub,kind,src,status FROM post WHERE id=? AND summary!=''${u.gm ? '' : ' AND pub=1'}`, +m[1])[0]; if (!r) return json({ error: '找不到這篇' }, 404); return json({ ...r, open: c.fulltext, summary: JSON.parse(r.summary), text: full ? JSON.parse(r.text) : null }); }
+    if (m && !post) { const r = this.q(`SELECT id,title,date,dur,video,vtitle,vsrc,page,summary,text,done,pub,kind,src,status FROM post WHERE id=? AND summary!=''${u.gm ? '' : ' AND pub=1'}`, +m[1])[0]; if (!r) return json({ error: '找不到這篇' }, 404); return json({ ...r, open, summary: JSON.parse(r.summary), text: full ? JSON.parse(r.text) : null }); }
 
     if (!p.startsWith('/api/gm/')) return json({ error: '找不到' }, 404); if (!u.gm) return json({ error: '沒有權限' }, 403);
     if (p === '/api/gm/state') return json({
@@ -365,7 +366,7 @@ export class Engine extends DurableObject {
       const r = this.enqueue('manual', body.guid ? String(body.guid) : ''); if (!r) return json({ error: '沒有可以產生的集數了' }, 400); await this.wake(); return json(r);
     }
     if (p === '/api/gm/link') { try { return await this.addLink(body); } catch (e) { return json({ error: String(e.message || e).slice(0, 200) }, 400); } }
-    if (p === '/api/gm/cfg') { const n = { ...c }; for (const k of ['auto', 'mail', 'fulltext', 'cap']) if (typeof body[k] === 'boolean') n[k] = body[k]; if (/^([01]\d|2[0-3]):[0-5]\d$/.test(body.time || '')) n.time = body.time; this.set('cfg', n); if (body.cap === false) this.set('hold', 0); await this.wake(); return json(n); }
+    if (p === '/api/gm/cfg') { const n = { ...c }; for (const k of ['auto', 'mail', 'fulltext', 'public', 'cap']) if (typeof body[k] === 'boolean') n[k] = body[k]; if (/^([01]\d|2[0-3]):[0-5]\d$/.test(body.time || '')) n.time = body.time; this.set('cfg', n); if (body.cap === false) this.set('hold', 0); await this.wake(); return json(n); }
     if (p === '/api/gm/user') { const e = clean(body.email, 200).toLowerCase(); if (!['ok', 'wait'].includes(body.status)) return json({ error: '資料不正確' }, 400); this.q('UPDATE user SET status=? WHERE email=?', body.status, e); return json({ ok: true }); }
     if (p === '/api/gm/act') {
       const r = this.q('SELECT * FROM post WHERE id=?', body.id | 0)[0]; if (!r) return json({ error: '找不到這篇' }, 404);
