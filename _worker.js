@@ -641,10 +641,15 @@ async function api(req, env, url, ctx) {
     if (user && env.HDB) { try { await ensureSchema(env.HDB); prof = await getProfile(env.HDB, user); } catch (e) {} }
     return json({ user: user && { id: user.sub, email: user.email, name: prof ? prof.nick : user.name, picture: user.picture }, gm: isGM(user), nick: prof && prof.nick });
   }
-  // ---- 每日法談：登入後才能看，轉給 victor-talks 引擎（Service binding：TALKS）----
+  // ---- 每日法談：公開範圍由 GM 設定（不用登入／要登入），轉給 victor-talks 引擎（Service binding：TALKS）----
   if (p.startsWith('/api/talks/')) {
-    if (!user) return json({ error: '請先登入' }, 401);
-    const gm = isGM(user), sub = p.slice('/api/talks'.length);
+    const sub = p.slice('/api/talks'.length);
+    if (!user) { // 沒登入：只能讀清單和單篇，要不要開放由引擎依 GM 設定決定
+      if (m !== 'GET' || !/^\/(posts|post\/\d+)$/.test(sub)) return json({ error: '請先登入' }, 401);
+      if (!env.TALKS) return json({ error: '每日法談還沒接上，請稍後再試' }, 503);
+      return env.TALKS.fetch('https://talks/api' + sub + url.search, { headers: { 'X-Talks-User': encodeURIComponent('{"anon":true}') } });
+    }
+    const gm = isGM(user);
     if (sub.startsWith('/gm/') && !gm) return json({ error: '沒有權限' }, 403);
     if (!env.TALKS) return json({ error: '每日法談還沒接上，請稍後再試' }, 503);
     let nick = user.name;

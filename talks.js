@@ -4,12 +4,13 @@ const app=document.getElementById('talks');if(!app)return;
 const $=s=>app.querySelector(s),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me=null,seq=0;
 const toast=(m,err)=>{const t=document.getElementById('toast');t.textContent=m;t.className='toast show'+(err?' err':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='toast',2800)};
-async function api(p,b){const r=await fetch('/api/talks/'+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const d=await r.json().catch(()=>({error:'連線失敗，請再試一次'}));if(!r.ok)throw Error(d.error||'發生錯誤');return d}
+async function api(p,b){const r=await fetch('/api/talks/'+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const d=await r.json().catch(()=>({error:'連線失敗，請再試一次'}));if(!r.ok)throw Object.assign(Error(d.error||'發生錯誤'),{status:r.status});return d}
 const mmss=n=>{n=Math.max(0,Math.round(n||0));const h=n/3600|0,m=(n%3600)/60|0,s=String(n%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+s:m+':'+s};
 const d8=t=>{const d=new Date(t+288e5);return d.getUTCFullYear()+'/'+(d.getUTCMonth()+1)+'/'+d.getUTCDate()},yt=(v,t)=>'https://www.youtube.com/watch?v='+encodeURIComponent(v)+(t?'&t='+t+'s':'');
 const name=t=>String(t).split(/[｜|]/)[0],meta=p=>[p.date?'開示日期 '+p.date.replaceAll('-','/'):'',p.dur?'片長 '+mmss(p.dur):'',p.done?d8(p.done)+' 整理':''].filter(Boolean).join('　');
 const ext='target="_blank" rel="noopener"';
-function fail(e){app.innerHTML=`<p class="warn">${E(e.message)}</p><button class="btn" id="re">重試</button>`;$('#re').onclick=route}
+function gate(){app.innerHTML='<h1>每日法談</h1><p>每天整理一場隆波帕默尊者的法談。先看重點，再決定要不要看完整影片。</p><p>這個區塊需要登入才能閱讀，使用 Google 帳號就可以。</p><div id="tg" style="min-height:44px"></div>';mountGoogle($('#tg'),()=>location.reload()).catch(()=>{$('#tg').innerHTML='<a class="btn" href="/login">前往登入</a>'})}
+function fail(e){if(e.status===401)return gate();app.innerHTML=`<p class="warn">${E(e.message)}</p><button class="btn" id="re">重試</button>`;$('#re').onclick=route}
 let OPEN=false;
 // 每篇在本站的網址與說明，放在 YouTube 連結上方
 const SITE='https://victor-observer.pages.dev',here=p=>SITE+'/talks#p/'+p.id,label=p=>'（看'+(p.kind==='pod'||p.kind==='cn'?'此篇法談':'這部影片')+(OPEN?'完整逐字稿':'重點整理')+'）';
@@ -35,12 +36,12 @@ async function show(id){const n=++seq;app.innerHTML='<p class="loading">載入�
  <section class="tsum"><div class="trow tsp"><h2>${p.kind==='pod'||p.kind==='cn'?'這場在講什麼':'這部在講什麼'}</h2>${cbtn(p)}</div><p>${E(s.hook)}</p><ol>${s.points.map(x=>`<li><b>${E(x.title)}</b>${E(x.detail)} ${tl(x.t)}</li>`).join('')}</ol>${s.fit.length?`<b>適合這些時候看</b><ul>${s.fit.map(x=>`<li>${E(x)}</li>`).join('')}</ul>`:''}</section>
  ${p.text?`<section class="tfull"><div class="trow tsp"><h2>全文</h2><button class="btn line" id="cp">複製全文</button></div>${p.text.map(x=>`<p>${x.t==null?'':p.video?`<a class="tt" href="${yt(p.video,x.t)}" ${ext}>${mmss(x.t)}</a>`:`<span class="tt">${mmss(x.t)}</span>`}${E(x.x)}</p>`).join('')}</section>`:'<p>完整內容請看上方影片。</p>'}
  <p class="small">重點${p.text?'和全文':''}由 AI ${p.kind==='pod'||p.kind==='cn'?'從官方中文同聲翻譯音檔':''}整理，可能有聽錯或理解不準的地方，時間是約略位置，一切以原影片為準。${p.kind==='pod'?`內容來源：<a href="https://www.shineling.org" ${ext}>靜慮林</a>官方 Podcast${src}。`:p.kind==='cn'?`音檔來源：<a href="${E(p.page||'https://www.dhamma.cn')}" ${ext}>dhamma.cn</a>（CC BY-NC-ND 4.0）。`:''}僅供個人學習，請勿轉載。</p>
- ${me.gm?`<div class="card"><h3>管理這篇</h3><div class="gm-actions"><button data-a="pub">${p.pub?'改成只有我看得到':'公開給會員'}</button><button data-a="video">改影片網址</button><button data-a="resum">重新校對並整理重點</button><button data-a="mail">寄到我的信箱</button><button data-a="delete" class="danger">刪除</button></div><div id="ed"></div></div>`:''}</article>`;
+ ${me.gm?`<div class="card"><h3>管理這篇</h3><div class="gm-actions"><button data-a="pub">${p.pub?'改成只有我看得到':'公開'}</button><button data-a="video">改影片網址</button><button data-a="resum">重新校對並整理重點</button><button data-a="mail">寄到我的信箱</button><button data-a="delete" class="danger">刪除</button></div><div id="ed"></div></div>`:''}</article>`;
  $('#tl').onclick=e=>{e.preventDefault();(app.querySelector('.tfull')||app.querySelector('.tsum')).scrollIntoView({behavior:'smooth'})};
  if($('#cp'))$('#cp').onclick=()=>copy([p.title,'',...links(p),''].join('\n')+'\n'+p.text.map(x=>x.x).join('\n\n'),'已複製全文');
  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;if(a==='video'){$('#ed').innerHTML='<form class="tfind"><input id="vu" aria-label="YouTube 影片網址" placeholder="貼上 YouTube 影片網址"><button class="btn">儲存</button></form>';$('#vu').value=p.video?yt(p.video):'';$('#ed form').onsubmit=async e=>{e.preventDefault();try{await api('gm/act',{id:p.id,act:'video',url:$('#vu').value});toast('已更新影片');show(id)}catch(x){toast(x.message,1)}};return}
- if(a==='delete'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='再按一次確定刪除';return}b.disabled=true;toast('處理中…');try{await api('gm/act',{id:p.id,act:a,v:!p.pub});toast({pub:p.pub?'已改成只有你看得到':'已公開給會員',resum:'已排入處理，完成後會自動更新',mail:'已寄出',delete:'已刪除'}[a]);if(a==='delete')location.hash='';if(a==='pub')show(id);}catch(x){toast(x.message,1)}b.disabled=false})}
+ if(a==='delete'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='再按一次確定刪除';return}b.disabled=true;toast('處理中…');try{await api('gm/act',{id:p.id,act:a,v:!p.pub});toast({pub:p.pub?'已改成只有你看得到':'已公開',resum:'已排入處理，完成後會自動更新',mail:'已寄出',delete:'已刪除'}[a]);if(a==='delete')location.hash='';if(a==='pub')show(id);}catch(x){toast(x.message,1)}b.disabled=false})}
 async function route(){scrollTo(0,0);try{const m=location.hash.match(/^#p\/(\d+)$/);if(m)await show(m[1]);else await home()}catch(e){fail(e)}}
-document.addEventListener('me',e=>{me=e.detail;if(!me.user){app.innerHTML='<h1>每日法談</h1><p>每天整理一場隆波帕默尊者的法談。先看重點，再決定要不要看完整影片。</p><p>這個區塊需要登入才能閱讀，使用 Google 帳號就可以。</p><div id="tg" style="min-height:44px"></div>';mountGoogle($('#tg'),()=>location.reload()).catch(()=>{$('#tg').innerHTML='<a class="btn" href="/login">前往登入</a>'});return}
+document.addEventListener('me',e=>{me=e.detail;
  addEventListener('hashchange',route);route()},{once:true});
 })();
