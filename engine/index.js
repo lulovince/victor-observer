@@ -100,6 +100,11 @@ export function pickAudio(names, title) {
   const c = names.filter(n => /\.mp3$/i.test(n) && talkDate(n) === day && speaker(n) === who && /晨/.test(n) === /晨/.test(title)); const p = part(title);
   const e = c.filter(n => part(n) === p); return e.length === 1 ? e[0] : c.length === 1 && (!p || !part(c[0])) ? c[0] : '';
 }
+// 直播影片的標題常常沒有講題（例如「Live 直播｜日期 講者」）：同一天、同一位講者、同一場次只有一集，就是它
+export function pickEp(eps, title) {
+  const who = speaker(title), p = part(title); if (!who) return null;
+  const c = eps.filter(e => speaker(e.title) === who && (!p || !part(e.title) || part(e.title) === p)); return c.length === 1 ? c[0] : null;
+}
 const isQuota = e => /4006|neuron|daily free|quota|allocation/i.test(String(e?.message || e));
 
 export class Engine extends DurableObject {
@@ -273,7 +278,12 @@ export class Engine extends DurableObject {
   // dhamma.cn（隆波帕默尊者中文法談官方資料庫）的公開查詢介面
   async dhammaCn(title) {
     const d = talkDate(title); if (!d || !speaker(title)) return null; const [y, m, x] = d.split('-').map(Number);
-    const api = async q => { const r = await fetch('https://www.dhamma.cn/api.php?format=json&' + q, { headers: ME, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('dhamma.cn ' + r.status); return r.json(); };
+    const api = async q => {
+      for (let i = 0; ; i++) {
+        try { const r = await fetch('https://www.dhamma.cn/api.php?format=json&' + q, { headers: ME, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('dhamma.cn ' + r.status); return await r.json(); }
+        catch (e) { if (i >= 1) throw e; }
+      }
+    };
     const o = await api('action=query&list=search&srnamespace=6&srlimit=50&srsearch=' + encodeURIComponent(`${y}年${m}月${x}日`));
     const name = pickAudio((o.query?.search || []).map(v => v.title), title); if (!name) return null;
     const i = await api('action=query&prop=imageinfo&iiprop=url%7Csize&titles=' + encodeURIComponent(name)); const f = Object.values(i.query?.pages || {})[0]?.imageinfo?.[0];
@@ -303,11 +313,12 @@ export class Engine extends DurableObject {
     else {
       const day = date || (vid ? (VIDEO_INDEX.match(new RegExp('(\\d{6})[sj]' + vid))?.[1] || '').replace(/(..)(..)(..)/, '20$1-$2-$3') : '');
       if (!this.q('SELECT 1 FROM ep LIMIT 1').length) await this.refresh();
-      const eps = day ? this.q('SELECT * FROM ep WHERE date=?', day).map(e => ({ ...e, s: sim(e.title, title) + (VIDEO_INDEX.includes(day.slice(2).replace(/-/g, '') + 's' + vid) || VIDEO_INDEX.includes(day.slice(2).replace(/-/g, '') + 'j' + vid) ? .5 : 0) })).sort((x, y) => y.s - x.s) : []; const e = eps.find(x => x.s >= .4);
+      const eps = day ? this.q('SELECT * FROM ep WHERE date=?', day).map(e => ({ ...e, s: sim(e.title, title) + (VIDEO_INDEX.includes(day.slice(2).replace(/-/g, '') + 's' + vid) || VIDEO_INDEX.includes(day.slice(2).replace(/-/g, '') + 'j' + vid) ? .5 : 0) })).sort((x, y) => y.s - x.s) : []; const e = eps.find(x => x.s >= .4) || pickEp(eps, title);
       if (e) { const old = this.q('SELECT id,title,status FROM post WHERE guid=?', e.guid)[0]; if (old) return json({ id: old.id, title: old.title, done: old.status === 'done', exists: true }); r = add({ kind: 'pod', guid: e.guid, title: e.title, date: e.date, dur: e.dur, audio: e.audio, page: e.page, len: e.len, pub: 1 }); }
       else if (vid) {
-        const cn = await this.dhammaCn(title).catch(e => { this.set('lastError', { t: now, m: String(e.message || e) }); return null; });
+        let slow = false; const cn = await this.dhammaCn(title).catch(e => { slow = true; this.set('lastError', { t: now, m: String(e.message || e) }); return null; });
         if (cn) { r = add({ kind: 'cn', audio: cn.audio, len: cn.len, page: cn.page }); await this.wake(); return json(r); }
+        if (slow && !this.env.GEMINI_API_KEY) return json({ error: '官方音檔網站 dhamma.cn 現在沒有回應，還不能確定有沒有這一場。請過幾分鐘再按一次「開始整理」。', title }, 503);
         if (!this.env.GEMINI_API_KEY) return json({ error: '找不到這部影片的官方音檔，YouTube 又不讓雲端讀取。影片如果有字幕，可以複製「轉錄稿」貼到下面；沒有字幕的影片，要先設定 Gemini 金鑰才能轉。', needText: true, title }, 400);
         let dur = 0; try { const h = await (await fetch('https://www.youtube.com/results?search_query=' + vid, { headers: UA, signal: AbortSignal.timeout(12000) })).text(); const k = h.indexOf('"videoRenderer":{"videoId":"' + vid); if (k > 0) dur = secs(h.slice(k, k + 6000).match(/"lengthText":\{.*?"simpleText":"([\d:]+)"/)?.[1]); } catch (e) {}
         r = add({ kind: 'gem', dur });
