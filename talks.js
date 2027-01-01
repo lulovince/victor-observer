@@ -14,11 +14,12 @@ function fail(e){if(e.status===401)return gate();app.innerHTML=`<p class="warn">
 let OPEN=false;
 // 每篇在本站的網址與說明，放在 YouTube 連結上方
 const SITE='https://victor-observer.pages.dev',here=p=>SITE+'/talks#p/'+p.id,label=p=>'（看'+(p.kind==='pod'||p.kind==='cn'?'此篇法談':'這部影片')+(OPEN?'完整逐字稿':'重點整理')+'）';
-const links=p=>[here(p),label(p),'',...(p.video?['影片：'+yt(p.video)]:p.src||p.page?['來源：'+(p.src||p.page)]:[])];
+// 複製的文字只附影片（或來源）網址，不放本站網址
+const links=p=>[...(p.video?['影片：'+yt(p.video)]:p.src||p.page?['來源：'+(p.src||p.page)]:[])];
 const SEEN=new Map();const copy=async(t,ok)=>{try{await navigator.clipboard.writeText(t);toast(ok)}catch{toast('這個瀏覽器不支援複製，請長按選取',1)}};
 const sumText=p=>{const s=p.summary;return [p.title,'',...links(p),'',s.hook,'',...s.points.map((x,i)=>`${i+1}. ${x.title}\n${x.detail}${x.t==null?'':'（'+mmss(x.t)+(p.video?' '+yt(p.video,x.t):'')+'）'}`),...(s.fit.length?['','適合這些時候看：',...s.fit.map(x=>'・'+x)]:[])].join('\n')};
 const cbtn=p=>{SEEN.set(p.id,p);return `<button type="button" class="btn line" data-c="${p.id}">複製重點</button>`};
-app.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){const p=SEEN.get(+b.dataset.c);copy(sumText(p),p.pub?'已複製重點、本站網址和影片網址':'已複製。這篇還沒公開，別人點網址會看不到')}});
+app.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){const p=SEEN.get(+b.dataset.c);copy(sumText(p),p.video?'已複製重點和影片網址':'已複製重點')}});
 function pin(p){const s=p.summary;return `<article class="tpin">${p.video?`<a class="tpic" href="#p/${p.id}" aria-label="閱讀${E(name(p.title))}" style="background-image:url(https://i.ytimg.com/vi/${E(p.video)}/hqdefault.jpg)"><span>${mmss(p.dur)}</span></a>`:''}<div class="tin"><div class="small">最新一篇　${E(meta(p))}</div><h2>${E(name(p.title))}</h2><p>${E(s.hook)}</p><ol>${s.points.map(x=>`<li>${E(x.title)}</li>`).join('')}</ol><div class="trow"><a class="btn" href="#p/${p.id}">${OPEN?'看重點和逐字稿':'看重點整理'}</a>${p.video?`<a class="btn line" href="${yt(p.video)}" ${ext}>看影片</a>`:''}${cbtn(p)}</div></div></article>`}
 const item=p=>`<div class="tit"><a href="#p/${p.id}"><h3>${E(name(p.title))}</h3><div class="small">${p.pub?'':'只有你看得到　'}${E(meta(p))}</div><p>${E(p.summary.hook)}</p></a>${cbtn(p)}</div>`;
 async function home(){const n=++seq;app.innerHTML='<p class="loading">載入中…</p>';let off=0,q='',date='';const first=await api('posts');if(n!==seq)return;OPEN=first.open;document.title='每日法談｜Victor';
